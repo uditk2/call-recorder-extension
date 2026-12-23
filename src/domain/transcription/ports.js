@@ -36,7 +36,7 @@
 /**
  * What the person sees while a transcript is made.
  * @typedef {{ phase: "decoding" }
- *   | { phase: "model"; loadedBytes: number; totalBytes: number }
+ *   | { phase: "model"; modelId: string; loadedBytes: number; totalBytes: number }
  *   | { phase: "transcribing"; done: number; total: number; etaMs: number | null; segments: import("./transcript.js").TranscriptSegment[] }
  * } TranscriptionProgress
  */

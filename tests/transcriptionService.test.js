@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { KeyValueTranscriptRepository } from "../src/application/keyValueTranscriptRepository.js";
 import { SAMPLE_RATE, TranscriptionService } from "../src/application/transcriptionService.js";
+import { bestModelId } from "../src/domain/transcription/models.js";
+import { canUseGpu } from "../src/transcription/gpuSupport.js";
 import { isModelCached } from "../src/transcription/transformersCache.js";
 
 function tone(seconds) {
@@ -57,7 +59,7 @@ function setup({ pcm, files, detect }) {
     clock: { now: () => (now += 1000) },
     files,
   });
-  return { service, repository, calls, detected };
+  return { service, repository, calls, detected, engine };
 }
 const record = { id: "r1", title: "Weekly planning" };
 
@@ -211,6 +213,53 @@ describe("TranscriptionService", () => {
   });
 });
 
+describe("the large model", () => {
+  const sure = (language) => ({ language, confidence: 0.95 });
+  const pcm = join(tone(6), quiet(5), tone(6), quiet(5), tone(6));
+
+  it("hands the Hindi windows to the Hindi-English model after the rest, and keeps the lines in order", async () => {
+    const order = ["en", "hi", "en"];
+    const { service, calls } = setup({ pcm, detect: (i) => sure(order[i]) });
+    const t = await service.run({ record, file: new Blob(), modelId: "turbo" });
+    expect(calls.prepared).toEqual(["turbo", "hinglish"]);
+    // The engine numbers its answers in the order it was asked: both English windows first, then the Hindi one.
+    expect(t.segments.map((s) => s.text)).toEqual(["window 1", "window 3", "window 2"]);
+    expect(t.segments.map((s) => s.language)).toEqual(order);
+    expect(calls.windows[2].options).toEqual({ language: "en" });
+  });
+
+  it("still finishes, with the first model, when the Hindi-English one cannot be fetched", async () => {
+    const { service, calls, engine } = setup({ pcm, detect: sure("hi") });
+    const prepare = engine.prepare;
+    engine.prepare = async (id, onProgress) => {
+      if (id === "hinglish") throw new Error("offline");
+      return prepare(id, onProgress);
+    };
+    const t = await service.run({ record, file: new Blob(), modelId: "turbo" });
+    expect(t.segments).toHaveLength(3);
+    expect(calls.windows[0].options.hint).toContain("Namaste");
+  });
+
+  it("never fetches the Hindi-English model for a call without Hindi", async () => {
+    const { service, calls } = setup({ pcm, detect: sure("en") });
+    await service.run({ record, file: new Blob(), modelId: "turbo" });
+    expect(calls.prepared).toEqual(["turbo"]);
+  });
+});
+
+describe("picking the model", () => {
+  const gpu = (adapter) => ({ requestAdapter: async () => adapter });
+  it("uses the large model only on a real graphics chip with half precision", async () => {
+    expect(await canUseGpu(gpu({ features: new Set(["shader-f16"]) }))).toBe(true);
+    expect(await canUseGpu(gpu({ features: new Set() }))).toBe(false);
+    expect(await canUseGpu(gpu({ features: new Set(["shader-f16"]), info: { isFallbackAdapter: true } }))).toBe(false);
+    expect(await canUseGpu(gpu(null))).toBe(false);
+    expect(await canUseGpu(undefined)).toBe(false);
+    expect(bestModelId({ gpu: true })).toBe("turbo");
+    expect(bestModelId({ gpu: false })).toBe("base");
+  });
+});
+
 describe("KeyValueTranscriptRepository", () => {
   it("removes one transcript and keeps the others", async () => {
     const repo = new KeyValueTranscriptRepository(memoryStore());
@@ -231,18 +280,19 @@ describe("isModelCached", () => {
   const base = "https://huggingface.co/onnx-community/whisper-base/resolve/main/onnx/";
   it("is true when both model files are stored", async () => {
     const caches = cacheWith([`${base}encoder_model_quantized.onnx`, `${base}decoder_model_merged_quantized.onnx`]);
-    expect(await isModelCached("onnx-community/whisper-base", caches)).toBe(true);
+    expect(await isModelCached("onnx-community/whisper-base", "q8", caches)).toBe(true);
   });
   it("is false when a file is missing or belongs to another model", async () => {
-    expect(await isModelCached("onnx-community/whisper-base", cacheWith([`${base}encoder_model_quantized.onnx`]))).toBe(false);
+    expect(await isModelCached("onnx-community/whisper-base", "q8", cacheWith([`${base}encoder_model_quantized.onnx`]))).toBe(false);
     expect(
       await isModelCached(
         "onnx-community/whisper-tiny.en",
+        "q8",
         cacheWith([`${base}encoder_model_quantized.onnx`, `${base}decoder_model_merged_quantized.onnx`]),
       ),
     ).toBe(false);
   });
   it("is false when the browser has no cache storage", async () => {
-    expect(await isModelCached("x", undefined)).toBe(false);
+    expect(await isModelCached("x", "q8", undefined)).toBe(false);
   });
 });

@@ -83,6 +83,27 @@ This is the first time the extension would make a network request, if the model 
 
 Measured on a small two core test machine, one model thread, tiny English: a 63 second Meet recording took 23 seconds in total, and 100 seconds of speech with long silences took 16 seconds. The base model took 36 seconds on the same recording and got the names and the sentence about the video right. Your own computer will differ, so measure on it.
 
+## Accuracy, measured (0.2.1, 23 December 2026)
+
+Word error rate on 20 minutes of real earnings calls by Indian companies (five calls, four minutes each, from Earnings-22), run on an M4 Pro. Lower is better. Speeds were taken with other work running, so treat them as rough.
+
+| Model and method | Errors | Speed |
+| --- | --- | --- |
+| base, 10 second windows (0.2.0) | 24.5% | 18x real time |
+| base, 28 second windows | 21.7% | 25x |
+| base, overlapping windows with voting | 23.5% | 5x |
+| small, 28 second windows | 18.8% | 14x |
+| small, overlapping windows with voting | 17.6% | 3x |
+| large-v3-turbo, overlapping windows with voting | 14.5% | 4x |
+| large-v3-turbo, 28 second windows | 13.8% | 16x |
+| **large-v3-turbo, 14 second windows (15 used)** | **13.3%** | 10x |
+
+Voting (15 second windows, 10 second overlap) helped the small model a little and the large one not at all, for about four times the work, so it is not used. A small language model to repair sentences was not tried.
+
+Hindi: on 40 read sentences (FLEURS) the consonants written wrongly fell from 64% (base, without the Hinglish hint) to 16% (Whisper-Hindi2Hinglish-Apex). large-v3-turbo scores 14% but writes Devanagari. This is read Hindi, not mixed speech on a call, which still has to be measured.
+
+So: a computer with WebGPU and half precision gets large-v3-turbo, and windows heard as Hindi go to the Hindi-English model afterwards. Others keep base.
+
 ## Still to do
 
 - Run in the background so the library tab can be closed.

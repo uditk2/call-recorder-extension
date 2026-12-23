@@ -1,7 +1,6 @@
 // The Transcripts tab of the library: make a transcript of a recording, read it, copy it, save it as text or subtitles.
 // There is nothing to choose. The recording is found by itself, and the transcript is saved in the recording's own folder.
 import { messageOf } from "../domain/errors.js";
-import { DEFAULT_MODEL_ID, modelById } from "../domain/transcription/models.js";
 import { formatClock, toPlainText, toSrt, transcriptFileName } from "../domain/transcription/transcript.js";
 import { formatBytes, formatDuration } from "../shared/format.js";
 import { isModelCached } from "../transcription/transformersCache.js";
@@ -20,8 +19,6 @@ function downloadText(name, text, type) {
 function eta(ms) {
   return ms === null || ms === undefined ? "" : ms < 60_000 ? "Less than a minute left." : `About ${Math.ceil(ms / 60_000)} min left.`;
 }
-
-const MODEL = modelById(DEFAULT_MODEL_ID);
 
 /**
  * @param {object} deps
@@ -161,7 +158,8 @@ export function createTranscriptsView({ container, transcription, findRecord, on
   }
 
   async function run(record, root) {
-    const cached = await isModelCached(MODEL.repo).catch(() => false);
+    const model = await transcription.pickModel();
+    const cached = await isModelCached(model.repo, model.dtype).catch(() => false);
     const progress = el("progress", { attrs: { max: "1", value: "0" } });
     const status = el("p", { class: "muted", attrs: { "aria-live": "polite" } });
     const live = el("div", { class: "transcript-text" });
@@ -170,7 +168,7 @@ export function createTranscriptsView({ container, transcription, findRecord, on
       ? null
       : el("p", {
           class: "notice",
-          text: `One time only: the speech model (about ${MODEL.downloadMb} MB) is being downloaded. It is needed so your recording can be turned into text here, on your computer, instead of being uploaded to a service. It is kept, so later transcripts use it and nothing is downloaded again.`,
+          text: `One time only: the speech model (about ${model.downloadMb} MB) is being downloaded. It is needed so your recording can be turned into text here, on your computer, instead of being uploaded to a service. It is kept, so later transcripts use it and nothing is downloaded again.`,
         });
     container.replaceChildren(
       el("section", { class: "card stack" }, [
@@ -196,12 +194,14 @@ export function createTranscriptsView({ container, transcription, findRecord, on
       const t = await transcription.service.run({
         record,
         file,
+        modelId: model.id,
         signal: controller.signal,
         onProgress: (p) => {
           if (p.phase === "decoding") setText(status, "Reading the recording...");
           if (p.phase === "model") {
             progress.value = p.totalBytes ? p.loadedBytes / p.totalBytes : 0;
-            setText(status, `Downloading the speech model (${formatBytes(p.loadedBytes)} of ${formatBytes(p.totalBytes)})...`);
+            const which = p.modelId === model.id ? "speech model" : "Hindi-English model, because this call has Hindi in it";
+            setText(status, `Getting the ${which} (${formatBytes(p.loadedBytes)} of ${formatBytes(p.totalBytes)})...`);
           }
           if (p.phase === "transcribing") {
             progress.value = p.total ? p.done / p.total : 1;

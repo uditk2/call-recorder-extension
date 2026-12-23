@@ -17,8 +17,6 @@ export function createTransformersEngine({ wasmPaths, remoteHost, threads }) {
   env.remotePathTemplate = "{model}/resolve/{revision}/";
   env.backends.onnx.wasm.wasmPaths = wasmPaths;
   env.backends.onnx.wasm.numThreads = threads;
-  // Runs the model in a worker of its own, so the page stays responsive (the Stop button, the progress bar) while it works.
-  env.backends.onnx.wasm.proxy = true;
 
   let recognizer = null;
   let loadedId = null;
@@ -36,10 +34,13 @@ export function createTransformersEngine({ wasmPaths, remoteHost, threads }) {
       const model = modelById(modelId);
       // Asks Chrome not to throw the model away when the disk is nearly full. A refusal is fine, it only means a second download.
       await navigator.storage?.persist?.().catch(() => false);
+      // On the processor the model gets a worker of its own, so the page stays responsive (the Stop button, the progress bar) while it
+      // works. On the graphics chip the page only waits, and ONNX Runtime cannot use the chip from that worker.
+      env.backends.onnx.wasm.proxy = model.device === "wasm";
       const perFile = new Map();
       recognizer = await pipeline("automatic-speech-recognition", model.repo, {
-        dtype: "q8",
-        device: "wasm",
+        dtype: { encoder_model: model.dtype, decoder_model_merged: model.dtype },
+        device: model.device,
         progress_callback: (p) => {
           if (p.status !== "progress" || !p.file) return;
           perFile.set(p.file, { loaded: p.loaded, total: p.total });

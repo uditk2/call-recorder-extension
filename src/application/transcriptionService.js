@@ -1,5 +1,5 @@
 import { AppError, messageOf } from "../domain/errors.js";
-import { chooseLanguage, decodingFor, dominantLanguage } from "../domain/transcription/language.js";
+import { chooseLanguage, decodingFor, dominantLanguage, isHindi } from "../domain/transcription/language.js";
 import { DEFAULT_MODEL_ID, modelById } from "../domain/transcription/models.js";
 import { planWindows } from "../domain/transcription/speechPlanner.js";
 import { placeSegments } from "../domain/transcription/transcript.js";
@@ -35,25 +35,45 @@ export class TranscriptionService {
     const pcm = await this.d.decoder.decode(file);
     stopIfAborted();
 
-    await this.d.engine.prepare(modelId, (p) => onProgress({ phase: "model", ...p }));
+    await this.d.engine.prepare(modelId, (p) => onProgress({ phase: "model", modelId, ...p }));
     stopIfAborted();
 
     const plan = planWindows(pcm, SAMPLE_RATE, { maxWindowSec: modelById(modelId).windowSec });
-    const segments = [];
+    const lines = plan.windows.map(() => []);
+    const segments = () => lines.flat();
     const started = this.d.clock.now();
     // Calls switch language, so with "auto" the language is found again for every window, and the one before is kept when a window is
     // too short or too unclear to judge. A language the caller named is used as it is. A model that only knows English has nothing to find.
     const named = language === "auto" ? undefined : language;
     const secondsByLanguage = new Map();
+    const hindiModelId = modelById(modelId).hindiModelId;
+    const later = [];
     let spoken = named;
+    let done = 0;
+    const audioOf = (w) => pcm.subarray(Math.floor(w.start * SAMPLE_RATE), Math.ceil(w.end * SAMPLE_RATE));
+    const write = async (i, spokenHere, decoding) => {
+      const w = plan.windows[i];
+      const raw = await this.d.engine.transcribe(audioOf(w), decoding);
+      lines[i] = placeSegments(raw, w.start, w.end).map((s) => (spokenHere ? { ...s, language: spokenHere } : s));
+      done++;
+      // The estimate counts audio, not windows, because a window of speech takes about as long however short it is.
+      const elapsed = this.d.clock.now() - started;
+      const total = plan.windows.length;
+      onProgress({
+        phase: "transcribing",
+        done,
+        total,
+        etaMs: done < total ? Math.round((elapsed / done) * (total - done)) : 0,
+        segments: segments(),
+      });
+    };
     for (let i = 0; i < plan.windows.length; i++) {
       // Checked before each window, so a stop that arrives while a window is running takes effect as soon as that window ends.
       stopIfAborted();
       const w = plan.windows[i];
-      const audio = pcm.subarray(Math.floor(w.start * SAMPLE_RATE), Math.ceil(w.end * SAMPLE_RATE));
       if (!named && this.d.engine.detectLanguage) {
         try {
-          spoken = chooseLanguage(await this.d.engine.detectLanguage(audio), spoken, w.end - w.start);
+          spoken = chooseLanguage(await this.d.engine.detectLanguage(audioOf(w)), spoken, w.end - w.start);
         } catch (e) {
           // Not worth losing the transcript for: the window before decides, or the model assumes English.
           console.warn("Language detection failed.", messageOf(e));
@@ -61,18 +81,26 @@ export class TranscriptionService {
         stopIfAborted();
       }
       if (spoken) secondsByLanguage.set(spoken, (secondsByLanguage.get(spoken) ?? 0) + (w.end - w.start));
-      const raw = await this.d.engine.transcribe(audio, decodingFor(spoken));
-      segments.push(...placeSegments(raw, w.start, w.end).map((s) => (spoken ? { ...s, language: spoken } : s)));
-      const done = i + 1;
-      // The estimate counts audio, not windows, because a window of speech takes about as long however short it is.
-      const elapsed = this.d.clock.now() - started;
-      onProgress({
-        phase: "transcribing",
-        done,
-        total: plan.windows.length,
-        etaMs: done < plan.windows.length ? Math.round((elapsed / done) * (plan.windows.length - done)) : 0,
-        segments: [...segments],
-      });
+      if (hindiModelId && isHindi(spoken)) later.push({ i, spoken });
+      else await write(i, spoken, decodingFor(spoken));
+    }
+    // Hindi is written by a model of its own, after the rest, so only one large model is in memory at a time and a call without
+    // Hindi never downloads it.
+    if (later.length) {
+      stopIfAborted();
+      let hindi = true;
+      try {
+        await this.d.engine.prepare(hindiModelId, (p) => onProgress({ phase: "model", modelId: hindiModelId, ...p }));
+      } catch (e) {
+        // For example no internet for its download. The first model can write Hindi too, only less well, so the transcript is not lost.
+        console.warn("The Hindi-English model could not be used.", messageOf(e));
+        hindi = false;
+        await this.d.engine.prepare(modelId, () => {});
+      }
+      for (const { i, spoken: heard } of later) {
+        stopIfAborted();
+        await write(i, heard, hindi ? { language: modelById(hindiModelId).decodeLanguage ?? heard } : decodingFor(heard));
+      }
     }
 
     stopIfAborted();
@@ -83,7 +111,7 @@ export class TranscriptionService {
       model: modelId,
       language: named ?? dominantLanguage(secondsByLanguage) ?? language,
       durationSec: plan.totalSec,
-      segments,
+      segments: segments(),
     };
     // The text files are for the person to find. If they cannot be written the transcript is still kept and shown.
     if (this.d.files) {

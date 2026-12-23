@@ -405,7 +405,8 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 OpenAI Whisper models (speech to text)
 ================================================================
 The Whisper models are not part of this package. When a person presses Transcribe for the first time, the extension downloads the
-quantised ONNX versions (onnx-community/whisper-tiny.en, whisper-base, whisper-small on huggingface.co) once and keeps them on that computer.
+quantised ONNX versions (onnx-community/whisper-base or whisper-large-v3-turbo, and for Hindi the Apache 2.0 licensed
+onnx-community/Whisper-Hindi2Hinglish-Apex-ONNX by Oriserve, on huggingface.co) once and keeps them on that computer.
 
 MIT License
 

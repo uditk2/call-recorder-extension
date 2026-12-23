@@ -8,7 +8,7 @@ Do not paste any of this into the store until the transcription branch is merged
 - **Permissions:** none added. `tabCapture`, `offscreen`, `activeTab`, `downloads`, `storage` stay as they are. Host access stays on `meet.google.com`.
 - **Manifest:** no new keys. Do not add `cross_origin_embedder_policy` or `cross_origin_opener_policy`: they stop tab capture from starting. The build check blocks them.
 - **Remote code:** still No. The model files are data (weights), not code. All code and WebAssembly are in the package.
-- **Network:** new. On the first Transcribe the library page downloads the speech model (about 77 MB) from huggingface.co, once. Say so in the listing and in the privacy policy (the policy text is already updated in `store/privacy-policy.md`).
+- **Network:** new. On the first Transcribe the library page downloads the speech model (77 MB, or about 560 MB on a computer with a capable graphics chip, plus about 600 MB for calls with Hindi) from huggingface.co, once. Say so in the listing and in the privacy policy (the policy text is already updated in `store/privacy-policy.md`).
 - **Folder access:** new, but it is not a manifest permission. An optional third step on the setup page, or the first Transcribe, asks the person to allow the "Call Recordings" folder in Chrome's own folder prompt. Mention it in the reviewer notes. The setup screenshot in the listing should show the new step.
 - **Layout:** new recordings are saved in a folder of their own (`Call Recordings/call-.../call-....mp4`), and the transcript is saved beside the video as transcript.txt, with subtitles named after the video (call-....srt) so VLC and similar players load them. Older recordings stay where they are.
 - **Data usage:** unchanged. Nothing about the user is sent. A model download reveals the IP address to Hugging Face, like any download.
@@ -21,7 +21,7 @@ Record the tab you choose, plus your microphone and any screen or tab you share 
 
 Add under "What you get":
 
-- Transcripts on your own computer. Press Transcribe on a recording and get the text with timestamps, saved in the recording's folder. The speech model (about 77 MB) is downloaded once, then it works offline. Nothing is uploaded.
+- Transcripts on your own computer. Press Transcribe on a recording and get the text with timestamps, saved in the recording's folder. The speech model (77 MB, or about 560 MB on a computer with a capable graphics chip) is downloaded once, then it works offline. Nothing is uploaded.
 
 ## Reviewer notes, added
 

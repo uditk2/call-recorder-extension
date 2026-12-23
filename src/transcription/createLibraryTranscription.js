@@ -2,7 +2,9 @@ import { KeyValueTranscriptRepository } from "../application/keyValueTranscriptR
 import { TranscriptionService } from "../application/transcriptionService.js";
 import { CONFIG } from "../config.js";
 import { ChromeKeyValueStore } from "../infra/chromeKeyValueStore.js";
+import { bestModelId, modelById } from "../domain/transcription/models.js";
 import { createRecordingsAccess } from "./createRecordingsAccess.js";
+import { canUseGpu } from "./gpuSupport.js";
 import { lazyEngine } from "./lazyEngine.js";
 import { RecordingFolderFiles } from "./recordingFolderFiles.js";
 import { WebAudioDecoder } from "./webAudioDecoder.js";
@@ -30,5 +32,7 @@ export function createLibraryTranscription() {
     clock: { now: () => Date.now() },
     files: new RecordingFolderFiles(access),
   });
-  return { service, repository, engine, access };
+  /** The model this computer gets. */
+  const pickModel = async () => modelById(bestModelId({ gpu: await canUseGpu() }));
+  return { service, repository, engine, access, pickModel };
 }

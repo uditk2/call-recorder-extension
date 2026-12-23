@@ -22,7 +22,13 @@
  */
 
 /** Things Whisper writes when there is nothing to hear. They are not speech. */
-const NOISE_MARKERS = /^[\[(*♪\s]*(blank[_ ]audio|silence|music|noise|inaudible|no speech)[\])*♪\s.]*$/i;
+const NOISE_MARKERS = /^[\[(*♪\s]*(blank[_ ]audio|silence|music|noise|inaudible|no speech|nan)[\])*♪\s.]*$/i;
+
+/** A single "word" of six letters or more built from one or two letters ("ттттгттт") is what Whisper makes of a hum, not speech. */
+function isBabble(text) {
+  const letters = text.toLowerCase().match(/[\p{L}\p{M}]/gu) ?? [];
+  return !text.includes(" ") && letters.length >= 6 && new Set(letters).size <= 2;
+}
 
 /**
  * Turns what the engine returned for one window into segments on the recording's own clock.
@@ -36,7 +42,7 @@ export function placeSegments(raw, windowStart, windowEnd) {
   for (const r of raw) {
     const text = r.text.replace(/\s+/g, " ").trim();
     // Nothing but punctuation (Whisper sometimes writes a lone full stop) is not a line of speech.
-    if (!/[\p{L}\p{N}]/u.test(text) || NOISE_MARKERS.test(text)) continue;
+    if (!/[\p{L}\p{N}]/u.test(text) || NOISE_MARKERS.test(text) || isBabble(text)) continue;
     const start = Math.min(windowEnd, windowStart + Math.max(0, r.start));
     // Whisper sometimes leaves the last segment open ended. Keep it inside the window.
     const end = Math.min(windowEnd, Math.max(start, windowStart + (Number.isFinite(r.end) ? r.end : windowEnd - windowStart)));

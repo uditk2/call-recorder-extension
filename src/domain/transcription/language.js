@@ -43,13 +43,15 @@ export function dominantLanguage(secondsByLanguage) {
  */
 export const HINGLISH_HINT = "Namaste, kaise ho? Haan, theek hai. Main kal bhej deta hoon.";
 
+/** Urdu is what the model hears for much spoken Hindi, and a Hindi call is the more likely, so both count as Hindi. */
+export const isHindi = (language) => language === "hi" || language === "ur";
+
 /**
  * How to ask the model to write a window in a given language.
  * @param {string | undefined} language
  * @returns {{ language: string | undefined; hint?: string }}
  */
 export function decodingFor(language) {
-  // Urdu is what the model hears for much spoken Hindi, and a Hindi call is the more likely, so both are written as Hinglish.
-  if (language === "hi" || language === "ur") return { language: "hi", hint: HINGLISH_HINT };
+  if (isHindi(language)) return { language: "hi", hint: HINGLISH_HINT };
   return { language };
 }
