@@ -101,6 +101,7 @@ try {
   await page.getByRole("button", { name: "Allow access" }).waitFor({ timeout: 15_000 });
   check("the folder request names the folder", /Downloads\/Call Recordings/.test(await dialog().innerText()));
   await page.getByRole("button", { name: "Cancel" }).click();
+  await dialog().waitFor({ state: "detached" });
   check("cancelling leaves the library as it was", (await page.locator("dialog").count()) === 0 && !(await page.locator("#error").isVisible()));
   await page.evaluate(async (list) => {
     const root = await (await navigator.storage.getDirectory()).getDirectoryHandle("Call Recordings", { create: true });
