@@ -1,6 +1,9 @@
+import { KeyValueSettingsStore } from "../application/keyValueRepositories.js";
+import { ChromeKeyValueStore } from "../infra/chromeKeyValueStore.js";
 import { formatBytes, formatDuration } from "../shared/format.js";
 import { createLibraryTranscription } from "../transcription/createLibraryTranscription.js";
 import { background, byId, el, setText, show, showError } from "./dom.js";
+import { createLanguagePicker } from "./languagePicker.js";
 import { createTranscriptsView } from "./transcripts.js";
 const list = byId("list");
 const empty = byId("empty");
@@ -9,7 +12,24 @@ let records = [];
 const titleOf = (r) => r.tabTitle || r.siteName;
 /** What the Transcripts tab needs to find a recording and save its transcript next to it. */
 const forTranscript = (r) => ({ id: r.id, title: titleOf(r), fileName: r.fileName, folder: r.folder, location: r.location });
+const settings = new KeyValueSettingsStore(new ChromeKeyValueStore());
+const languages = {
+  read: async () => (await settings.read()).languages,
+  save: async (codes) => {
+    await settings.write({ languages: codes });
+    await showLanguages();
+  },
+};
+/** The row above the list, there once the person has chosen. Changing it counts for every transcript made from then on. */
+async function showLanguages() {
+  const chosen = await languages.read();
+  show(byId("languages"), chosen !== null);
+  if (!chosen) return;
+  const picker = createLanguagePicker(chosen, (codes) => void settings.write({ languages: codes }).catch((e) => showError(errorBox, e)));
+  byId("language-picker").replaceChildren(picker.node);
+}
 const view = createTranscriptsView({
+  languages,
   container: byId("pane-transcripts"),
   transcription: createLibraryTranscription(),
   findRecord: async (id) => {
@@ -112,3 +132,4 @@ async function load() {
 }
 setText(byId("empty"), "No recordings yet. Open a call tab, click the extension icon and press Start.");
 void load();
+void showLanguages();

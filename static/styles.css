@@ -113,6 +113,7 @@ button { font: inherit; }
 .field { display: grid; gap: .3rem; font-size: .88rem; color: var(--ink-2); }
 .field select, .field input[type="file"] { font: inherit; color: var(--ink); padding: .5rem .6rem; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); }
 .fields { display: grid; gap: .8rem; }
+.languages select { font: inherit; font-size: .9rem; color: var(--ink); height: 34px; padding: 0 .6rem; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); }
 progress { width: 100%; height: 10px; accent-color: var(--accent); }
 .seg { display: grid; grid-template-columns: 4.2rem 1fr; gap: .6rem; padding: .3rem 0; border-bottom: 1px solid var(--line); }
 .seg:last-child { border-bottom: 0; }

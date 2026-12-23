@@ -32,7 +32,7 @@ export function createLibraryTranscription() {
     clock: { now: () => Date.now() },
     files: new RecordingFolderFiles(access),
   });
-  /** The model this computer gets. */
-  const pickModel = async () => modelById(bestModelId({ gpu: await canUseGpu() }));
+  /** The model for these languages on this computer. */
+  const pickModel = async (languages) => modelById(bestModelId({ gpu: await canUseGpu(), languages }));
   return { service, repository, engine, access, pickModel };
 }

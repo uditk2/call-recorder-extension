@@ -7,9 +7,6 @@
  * @property {(audio: Float32Array, options: { language?: string; hint?: string }) => Promise<{ start: number; end: number; text: string }[]>} transcribe
  *   One window of 16 kHz mono audio, at most 30 seconds. Times are in seconds from the start of the window. A hint is example text
  *   the model copies the spelling and style from; the engine must not return it as speech.
- * @property {(audio: Float32Array) => Promise<{ language: string; confidence: number } | undefined>} [detectLanguage]
- *   The language spoken in one window, as a Whisper language code such as "es", and how sure the model is (0 to 1).
- *   Undefined for a model that only knows English.
  * @property {() => Promise<void>} dispose Frees the model's memory.
  */
 
@@ -36,7 +33,7 @@
 /**
  * What the person sees while a transcript is made.
  * @typedef {{ phase: "decoding" }
- *   | { phase: "model"; modelId: string; loadedBytes: number; totalBytes: number }
+ *   | { phase: "model"; loadedBytes: number; totalBytes: number }
  *   | { phase: "transcribing"; done: number; total: number; etaMs: number | null; segments: import("./transcript.js").TranscriptSegment[] }
  * } TranscriptionProgress
  */

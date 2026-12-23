@@ -102,7 +102,24 @@ Voting (15 second windows, 10 second overlap) helped the small model a little an
 
 Hindi: on 40 read sentences (FLEURS) the consonants written wrongly fell from 64% (base, without the Hinglish hint) to 16% (Whisper-Hindi2Hinglish-Apex). large-v3-turbo scores 14% but writes Devanagari. This is read Hindi, not mixed speech on a call, which still has to be measured.
 
-So: a computer with WebGPU and half precision gets large-v3-turbo, and windows heard as Hindi go to the Hindi-English model afterwards. Others keep base.
+## Two languages in one call, measured (0.2.2, 23 December 2026)
+
+0.2.1 guessed the language of every window. People mix languages inside a sentence, so 0.2.2 asks once which languages are spoken and guesses nothing. That also halves the listening: the audio goes through the model once.
+
+Mixed speech: 20 minutes from six Hindi-English lectures (MUCS, OpenSLR 104). "Sound errors" compares consonants, so the script does not matter. English call: five minutes of an all-English call, to see what the choice does when nobody speaks Hindi.
+
+| Model and prompt | Sound errors | English words kept | On an English call |
+| --- | --- | --- | --- |
+| turbo, told English | 47.3% | 83% | fine |
+| turbo, told Hindi | 10.5% | 53% | gibberish in Hindi letters |
+| turbo, told Hindi, example with Hindi letters | 9.6% | 76% | gibberish in Hindi letters |
+| turbo, told Hindi, example in English letters | 10.6% | 78% | fine, but switches script |
+| **Hindi-English model, told English (used)** | **7.1%** | **81%** | **fine, one script** |
+| base with an example, for computers without a graphics chip | 28.6% | 66% | fine |
+
+An example sentence does not carry over to other pairs. For Spanish and English it made the model translate the English call into Spanish. So a pair is offered only when there is a model trained on it, and for now that is Hindi and English.
+
+Single languages, character errors on 15 read sentences each (FLEURS): Spanish 0.8%, Tamil 22%, Kannada 36%, Bengali 74%. The Indian languages other than Hindi are therefore not offered. The other languages in the picker are ones Whisper is known to write well, but we have not measured them.
 
 ## Still to do
 

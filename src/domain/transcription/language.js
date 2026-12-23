@@ -1,57 +1,89 @@
-// Calls switch language: Hindi, then English, then Hindi again. Whisper writes a whole window in one language, so the language is
-// chosen again for every window. These rules keep that choice steady when a window is too short or too unclear to judge.
+// The languages people speak in their calls. The person picks one, or two that they mix, and every part of every call is written with
+// that choice. Nothing is detected: people switch language in the middle of a sentence, so one guess per stretch of audio is wrong.
+//
+// Only what was measured to work is offered. Whisper is told one language per stretch, and on mixed speech it translates or garbles the
+// other one, so a pair needs a model trained on that mix. See docs/transcription-plan.md, "Two languages in one call, measured".
 
-/** Below this the guess is a coin toss, so the language of the window before is kept. */
-export const MIN_CONFIDENCE = 0.5;
-/** A window shorter than this is a word or two ("okay", "haan"), too little to tell a language from. */
-export const MIN_JUDGED_SEC = 2;
+/** @type {{ code: string; name: string }[]} Whisper's codes. Languages the model writes poorly (Tamil, Kannada, Bengali ...) are left out. */
+export const LANGUAGES = [
+  { code: "en", name: "English" },
+  { code: "hi", name: "Hindi" },
+  { code: "ar", name: "Arabic" },
+  { code: "zh", name: "Chinese" },
+  { code: "nl", name: "Dutch" },
+  { code: "fr", name: "French" },
+  { code: "de", name: "German" },
+  { code: "id", name: "Indonesian" },
+  { code: "it", name: "Italian" },
+  { code: "ja", name: "Japanese" },
+  { code: "ko", name: "Korean" },
+  { code: "pt", name: "Portuguese" },
+  { code: "ru", name: "Russian" },
+  { code: "es", name: "Spanish" },
+  { code: "tr", name: "Turkish" },
+  { code: "vi", name: "Vietnamese" },
+];
 
 /**
- * @param {{ language: string; confidence: number } | undefined} detected What the model guessed for this window.
- * @param {string | undefined} previous The language chosen for the window before.
- * @param {number} windowSec Length of this window.
- * @returns {string | undefined} A language code, or undefined when nothing is known yet (the model then assumes English).
+ * @typedef {object} LanguagePair Two languages mixed in one call.
+ * @property {[string, string]} codes
+ * @property {{ language: string; hint?: string }} trained How to ask a model trained on this mix.
+ * @property {{ language: string; hint?: string }} general How to ask an ordinary model, on a computer that cannot run the trained one. The
+ *   hint is a sentence in the style wanted, which the model copies. Short: a long one gets copied into the transcript.
  */
-export function chooseLanguage(detected, previous, windowSec) {
-  if (!detected) return previous;
-  if (previous && (windowSec < MIN_JUDGED_SEC || detected.confidence < MIN_CONFIDENCE)) return previous;
-  return detected.language;
+
+/** @type {LanguagePair[]} */
+export const PAIRS = [
+  {
+    codes: ["hi", "en"],
+    trained: { language: "en" },
+    // In English letters on purpose. With Hindi letters here, a stretch of plain English comes out as gibberish.
+    general: { language: "hi", hint: "Namaste, kaise ho? Haan, theek hai. Main kal bhej deta hoon." },
+  },
+];
+
+const byCode = new Map(LANGUAGES.map((l) => [l.code, l]));
+
+/** What a new user starts from in the pickers. */
+export const DEFAULT_LANGUAGES = ["en"];
+
+/** The pair two codes make, in either order. */
+export function pairOf(codes) {
+  return codes.length === 2 ? PAIRS.find((p) => p.codes.every((c) => codes.includes(c))) : undefined;
+}
+
+/** The languages that can be picked next to this one. */
+export function partnersOf(code) {
+  return PAIRS.filter((p) => p.codes.includes(code)).map((p) => byCode.get(p.codes.find((c) => c !== code)));
 }
 
 /**
- * The language that most of the speech was in.
- * @param {Map<string, number>} secondsByLanguage
- * @returns {string | undefined}
+ * One known language, or a pair we support, or the default. Stored choices go through this, so an old or broken one cannot stop a transcript.
+ * @param {unknown} codes
+ * @returns {string[]}
  */
-export function dominantLanguage(secondsByLanguage) {
-  let best;
-  let bestSec = 0;
-  for (const [language, sec] of secondsByLanguage) {
-    if (sec > bestSec) {
-      best = language;
-      bestSec = sec;
-    }
-  }
-  return best;
+export function cleanLanguages(codes) {
+  const known = Array.isArray(codes) ? [...new Set(codes)].filter((c) => byCode.has(c)).slice(0, 2) : [];
+  if (pairOf(known)) return known;
+  return known.length ? [known[0]] : [...DEFAULT_LANGUAGES];
+}
+
+/** "Hindi + English" */
+export function languagesLabel(codes) {
+  return cleanLanguages(codes)
+    .map((c) => byCode.get(c).name)
+    .join(" + ");
 }
 
 /**
- * A line of example text Whisper is told came just before the audio, so it copies the spelling. Hindi and English mixed in one
- * sentence is how most people talk, and without this the model writes the Hindi in Urdu letters (the small model that fits on
- * a laptop cannot write Devanagari) and drops or translates whichever language the window is not tagged with. With it,
- * both come out in English letters, in one pass. Kept short: a long hint gets copied into the transcript.
+ * How to ask a model to write a call in the chosen languages.
+ * @param {string[]} codes
+ * @param {boolean} [trained] The model was trained on this pair.
+ * @returns {{ language: string; hint?: string }}
  */
-export const HINGLISH_HINT = "Namaste, kaise ho? Haan, theek hai. Main kal bhej deta hoon.";
-
-/** Urdu is what the model hears for much spoken Hindi, and a Hindi call is the more likely, so both count as Hindi. */
-export const isHindi = (language) => language === "hi" || language === "ur";
-
-/**
- * How to ask the model to write a window in a given language.
- * @param {string | undefined} language
- * @returns {{ language: string | undefined; hint?: string }}
- */
-export function decodingFor(language) {
-  if (isHindi(language)) return { language: "hi", hint: HINGLISH_HINT };
-  return { language };
+export function decodingFor(codes, trained = false) {
+  const chosen = cleanLanguages(codes);
+  const pair = pairOf(chosen);
+  if (!pair) return { language: chosen[0] };
+  return trained ? pair.trained : pair.general;
 }

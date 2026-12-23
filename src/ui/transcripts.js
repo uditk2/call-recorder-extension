@@ -1,10 +1,12 @@
 // The Transcripts tab of the library: make a transcript of a recording, read it, copy it, save it as text or subtitles.
-// There is nothing to choose. The recording is found by itself, and the transcript is saved in the recording's own folder.
+// The only question is which languages are spoken, asked once. The recording is found by itself, and the transcript is saved in its folder.
 import { messageOf } from "../domain/errors.js";
 import { formatClock, toPlainText, toSrt, transcriptFileName } from "../domain/transcription/transcript.js";
 import { formatBytes, formatDuration } from "../shared/format.js";
 import { isModelCached } from "../transcription/transformersCache.js";
+import { languagesLabel } from "../domain/transcription/language.js";
 import { el, setText } from "./dom.js";
+import { createLanguagePicker } from "./languagePicker.js";
 
 /** Saves text as a file by the usual download link. It goes to the Downloads folder. */
 function downloadText(name, text, type) {
@@ -25,10 +27,11 @@ function eta(ms) {
  * @param {HTMLElement} deps.container
  * @param {ReturnType<typeof import("../transcription/createLibraryTranscription.js").createLibraryTranscription>} deps.transcription
  * @param {(id: string) => Promise<object | undefined>} deps.findRecord The recording as the library knows it: id, title, folder, file name, location.
+ * @param {{ read: () => Promise<string[] | null>, save: (codes: string[]) => Promise<void> }} deps.languages The saved choice, null until made.
  * @param {(error: unknown) => void} deps.onError
  * @param {() => void} deps.onClearError
  */
-export function createTranscriptsView({ container, transcription, findRecord, onError, onClearError }) {
+export function createTranscriptsView({ container, transcription, findRecord, languages, onError, onClearError }) {
   let running = null; // { controller } while a transcript is being made
 
   async function showList() {
@@ -40,6 +43,7 @@ export function createTranscriptsView({ container, transcription, findRecord, on
           el("span", { text: new Date(t.createdAt).toLocaleString() }),
           el("span", { text: formatDuration(t.durationSec * 1000) }),
           el("span", { text: `${t.segments.length} lines` }),
+          t.languages ? el("span", { text: languagesLabel(t.languages) }) : null,
         ]),
         el("div", { class: "row" }, [
           el("button", { class: "btn small primary", text: "Open", on: { click: () => showViewer(t) } }),
@@ -108,12 +112,48 @@ export function createTranscriptsView({ container, transcription, findRecord, on
     );
   }
 
-  /** Starts at once when the recording can be read. Otherwise asks, once, for the folder. */
+  /** Starts at once when the languages are known and the recording can be read. Otherwise asks, once, for what is missing. */
   async function startFor(record) {
     onClearError();
+    if (!(await languages.read())) return showLanguagePrompt(record);
     const root = await transcription.access.ready(record).catch(() => null);
     if (root) return run(record, root);
     showAccessPrompt(record);
+  }
+
+  /** Asked before the first transcript only. The choice can be changed in the library at any time. */
+  function showLanguagePrompt(record) {
+    const picker = createLanguagePicker(null);
+    const dialog = el("dialog", { class: "dialog", attrs: { "aria-labelledby": "language-title" } });
+    const close = () => {
+      dialog.close();
+      dialog.remove();
+    };
+    dialog.addEventListener("cancel", () => dialog.remove()); // the Escape key
+    dialog.append(
+      el("h2", { class: "dialog-title", text: "What do you speak in meetings?", attrs: { id: "language-title" } }),
+      el("p", { class: "muted", text: "If you mix Hindi and English, pick both. The Hindi is then written in English letters." }),
+      picker.node,
+      el("p", { class: "faint", text: "Asked once. You can change it in the library." }),
+      el("div", { class: "row dialog-actions" }, [
+        el("button", {
+          class: "btn primary",
+          text: "Continue",
+          on: {
+            click: () => {
+              close();
+              void languages
+                .save(picker.value())
+                .then(() => startFor(record))
+                .catch(onError);
+            },
+          },
+        }),
+        el("button", { class: "btn", text: "Cancel", on: { click: close } }),
+      ]),
+    );
+    document.body.append(dialog);
+    dialog.showModal();
   }
 
   /** A pop-up over the library that asks to read the recordings folder. Closing it leaves the library as it was. */
@@ -158,7 +198,8 @@ export function createTranscriptsView({ container, transcription, findRecord, on
   }
 
   async function run(record, root) {
-    const model = await transcription.pickModel();
+    const spoken = await languages.read();
+    const model = await transcription.pickModel(spoken);
     const cached = await isModelCached(model.repo, model.dtype).catch(() => false);
     const progress = el("progress", { attrs: { max: "1", value: "0" } });
     const status = el("p", { class: "muted", attrs: { "aria-live": "polite" } });
@@ -174,6 +215,7 @@ export function createTranscriptsView({ container, transcription, findRecord, on
       el("section", { class: "card stack" }, [
         el("div", { class: "title clip", text: `Transcribe: ${record.title}` }),
         note,
+        el("p", { class: "muted", text: `Languages: ${languagesLabel(spoken)}` }),
         el("p", { class: "faint", text: "Keep this tab open until it finishes. A long call can take a while." }),
         progress,
         status,
@@ -195,13 +237,13 @@ export function createTranscriptsView({ container, transcription, findRecord, on
         record,
         file,
         modelId: model.id,
+        languages: spoken,
         signal: controller.signal,
         onProgress: (p) => {
           if (p.phase === "decoding") setText(status, "Reading the recording...");
           if (p.phase === "model") {
             progress.value = p.totalBytes ? p.loadedBytes / p.totalBytes : 0;
-            const which = p.modelId === model.id ? "speech model" : "Hindi-English model, because this call has Hindi in it";
-            setText(status, `Getting the ${which} (${formatBytes(p.loadedBytes)} of ${formatBytes(p.totalBytes)})...`);
+            setText(status, `Getting the speech model (${formatBytes(p.loadedBytes)} of ${formatBytes(p.totalBytes)})...`);
           }
           if (p.phase === "transcribing") {
             progress.value = p.total ? p.done / p.total : 1;

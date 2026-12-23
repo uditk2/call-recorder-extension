@@ -5,7 +5,6 @@
  * @property {number} start Seconds from the start of the recording.
  * @property {number} end
  * @property {string} text
- * @property {string} [language] The language this line was written in, when the model could tell.
  */
 
 /**
@@ -14,7 +13,7 @@
  * @property {string} title
  * @property {number} createdAt
  * @property {string} model Model id.
- * @property {string} language "auto" or a language code.
+ * @property {string[]} [languages] The one or two languages the person said were spoken. Older transcripts lack it.
  * @property {number} durationSec Length of the recording.
  * @property {TranscriptSegment[]} segments
  * @property {string[]} [files] Names of the text files saved next to the recording.

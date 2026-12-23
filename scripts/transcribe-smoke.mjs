@@ -93,7 +93,15 @@ try {
   check("a saved recording has a Transcribe button", (await page.getByRole("button", { name: "Transcribe", exact: true }).count()) === 1);
 
   // ---- before access is allowed: one clear step, no picking ----
+  check("the language row is hidden until a choice is made", !(await page.locator("#languages").isVisible()));
   await page.getByRole("button", { name: "Transcribe", exact: true }).click();
+  // ---- asked once: the languages ----
+  await page.getByRole("heading", { name: "What do you speak in meetings?" }).waitFor({ timeout: 15_000 });
+  await page.getByLabel("Second language").last().selectOption("hi");
+  await page.getByLabel("Main language").last().selectOption("hi");
+  check("the same language cannot be picked twice", (await page.getByLabel("Second language").last().inputValue()) === "");
+  await page.getByLabel("Main language").last().selectOption("en");
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Allow access" }).waitFor({ timeout: 15_000 });
   check("the access request is a pop-up over the library", await page.locator("dialog.dialog[open]").isVisible());
   const prompt = await page.locator("dialog.dialog").innerText();
@@ -129,7 +137,8 @@ try {
   await page.getByRole("tab", { name: "Recordings" }).click();
   await page.getByRole("button", { name: "Transcribe", exact: true }).click();
   await page.locator("progress").waitFor({ timeout: 15_000 });
-  check("it starts by itself, with no Start button and nothing to choose", (await page.getByRole("button", { name: "Start" }).count()) === 0 && (await page.locator("select, input[type=file]").count()) === 0);
+  check("it starts by itself, with no Start button and no question", (await page.getByRole("button", { name: "Start" }).count()) === 0 && (await page.locator("dialog[open]").count()) === 0);
+  check("the chosen languages are shown", /Languages: English/.test(await page.locator("#pane-transcripts").innerText()) && (await page.locator("#languages").isVisible()));
   check("the one-time model download is explained", /One time only/.test(await page.locator("#pane-transcripts").innerText()));
   const t0 = Date.now();
   await page.getByRole("button", { name: "Copy text" }).waitFor({ timeout: 480_000 });
