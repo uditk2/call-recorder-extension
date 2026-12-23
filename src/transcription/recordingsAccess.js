@@ -107,12 +107,12 @@ export class RecordingsAccess {
     }
   }
 
-  /** Writes a text file next to the recording. */
-  async writeNextTo(root, record, fileName, text) {
+  /** Writes a file next to the recording. @param {string | Blob} content */
+  async writeNextTo(root, record, fileName, content) {
     const { dir } = await this.locate(root, record);
     const handle = await dir.getFileHandle(fileName, { create: true });
     const writable = await handle.createWritable();
-    await writable.write(text);
+    await writable.write(content);
     await writable.close();
   }
 }

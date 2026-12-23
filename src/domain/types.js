@@ -1,5 +1,5 @@
 // Plain data shapes shared by every layer. No behaviour and no browser APIs in this file.
-export const DEFAULT_SETTINGS = { noiseReduction: true, folderName: null, setupDone: false, languages: null };
+export const DEFAULT_SETTINGS = { noiseReduction: true, folderName: null, setupDone: false, language: null };
 
 /**
  * @typedef {"mp4" | "webm"} Container

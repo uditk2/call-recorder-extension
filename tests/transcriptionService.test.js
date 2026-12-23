@@ -58,12 +58,11 @@ describe("TranscriptionService", () => {
     const pcm = join(quiet(5), tone(6), quiet(40), tone(6), quiet(5));
     const { service, repository, calls } = setup({ pcm });
     const events = [];
-    const t = await service.run({ record, file: new Blob(), modelId: "base", languages: ["hi", "en"], onProgress: (p) => events.push(p) });
+    const t = await service.run({ record, file: new Blob(), language: "hi", onProgress: (p) => events.push(p) });
 
-    expect(calls.prepared).toEqual(["base"]);
+    expect(calls.prepared).toEqual(["turbo"]);
     expect(calls.windows).toHaveLength(2);
     expect(calls.windows[0].options.language).toBe("hi");
-    expect(calls.windows[0].options.hint).toContain("Namaste");
     // 62 seconds in, about 14 seconds are sent.
     expect(calls.windows.reduce((n, w) => n + w.seconds, 0)).toBeLessThan(16);
     expect(t.segments.map((s) => s.text)).toEqual(["window 1", "window 2"]);
@@ -79,33 +78,29 @@ describe("TranscriptionService", () => {
     expect(events.filter((e) => e.phase === "transcribing")[0].etaMs).toBeGreaterThan(0);
   });
 
-  it("asks for every window the same way, once, with the languages the person chose, and remembers them", async () => {
+  it("asks for every window the same way, once, with the language the person chose, and remembers them", async () => {
     const pcm = join(tone(6), quiet(5), tone(6), quiet(5), tone(6));
     const { service, calls } = setup({ pcm });
-    const t = await service.run({ record, file: new Blob(), modelId: "hinglish", languages: ["en", "hi"] });
+    const t = await service.run({ record, file: new Blob(), language: "hinglish" });
     expect(calls.prepared).toEqual(["hinglish"]);
     expect(calls.windows).toHaveLength(3);
     expect(new Set(calls.windows.map((w) => JSON.stringify(w.options))).size).toBe(1);
     expect(calls.windows[0].options).toEqual({ language: "en" });
-    expect(t.languages).toEqual(["en", "hi"]);
+    expect(t.language).toBe("hinglish");
   });
 
   it("assumes English when no language was chosen", async () => {
     const { service, calls } = setup({ pcm: join(quiet(2), tone(5), quiet(2)) });
     const t = await service.run({ record, file: new Blob() });
     expect(calls.windows[0].options).toEqual({ language: "en" });
-    expect(t.languages).toEqual(["en"]);
+    expect(t.language).toBe("en");
   });
 
-  it("uses short windows for a model that switches language, and long ones for a model that cannot", async () => {
-    const pcm = join(quiet(2), tone(25), quiet(2));
-    const many = setup({ pcm });
-    await many.service.run({ record, file: new Blob(), modelId: "base" });
-    expect(many.calls.windows.every((w) => w.seconds <= 11)).toBe(true);
-    expect(many.calls.windows.length).toBeGreaterThan(2);
-    const english = setup({ pcm });
-    await english.service.run({ record, file: new Blob(), modelId: "tiny.en" });
-    expect(english.calls.windows).toHaveLength(1);
+  it("sends windows of at most 15 seconds", async () => {
+    const { service, calls } = setup({ pcm: join(quiet(2), tone(40), quiet(2)) });
+    await service.run({ record, file: new Blob() });
+    expect(calls.windows.length).toBeGreaterThan(2);
+    expect(calls.windows.every((w) => w.seconds <= 15.1)).toBe(true);
   });
 
   it("saves the transcript files next to the recording and remembers their names", async () => {
@@ -133,7 +128,7 @@ describe("TranscriptionService", () => {
 
   it("saves an empty transcript when there is no speech", async () => {
     const { service, calls } = setup({ pcm: quiet(20) });
-    const t = await service.run({ record, file: new Blob(), modelId: "tiny.en" });
+    const t = await service.run({ record, file: new Blob() });
     expect(calls.windows).toHaveLength(0);
     expect(t.segments).toEqual([]);
   });
@@ -145,7 +140,6 @@ describe("TranscriptionService", () => {
     const run = service.run({
       record,
       file: new Blob(),
-      modelId: "base",
       signal: controller.signal,
       onProgress: (p) => {
         if (p.phase === "transcribing" && p.done === 1) controller.abort();
@@ -158,11 +152,11 @@ describe("TranscriptionService", () => {
 
   it("transcribing a recording again replaces the earlier transcript", async () => {
     const { service, repository } = setup({ pcm: join(quiet(2), tone(5), quiet(2)) });
-    await service.run({ record, file: new Blob(), modelId: "base" });
-    await service.run({ record, file: new Blob(), modelId: "small" });
+    await service.run({ record, file: new Blob() });
+    await service.run({ record, file: new Blob(), language: "hinglish" });
     const all = await repository.all();
     expect(all).toHaveLength(1);
-    expect(all[0].model).toBe("small");
+    expect(all[0].model).toBe("hinglish");
   });
 });
 
@@ -196,20 +190,20 @@ describe("isModelCached", () => {
   const cacheWith = (urls) => ({ open: async () => ({ keys: async () => urls.map((url) => ({ url })) }) });
   const base = "https://huggingface.co/onnx-community/whisper-base/resolve/main/onnx/";
   it("is true when both model files are stored", async () => {
-    const caches = cacheWith([`${base}encoder_model_quantized.onnx`, `${base}decoder_model_merged_quantized.onnx`]);
-    expect(await isModelCached("onnx-community/whisper-base", "q8", caches)).toBe(true);
+    const caches = cacheWith([`${base}encoder_model_q4f16.onnx`, `${base}decoder_model_merged_q4f16.onnx`]);
+    expect(await isModelCached("onnx-community/whisper-base", "q4f16", caches)).toBe(true);
   });
   it("is false when a file is missing or belongs to another model", async () => {
-    expect(await isModelCached("onnx-community/whisper-base", "q8", cacheWith([`${base}encoder_model_quantized.onnx`]))).toBe(false);
+    expect(await isModelCached("onnx-community/whisper-base", "q4f16", cacheWith([`${base}encoder_model_q4f16.onnx`]))).toBe(false);
     expect(
       await isModelCached(
         "onnx-community/whisper-tiny.en",
-        "q8",
-        cacheWith([`${base}encoder_model_quantized.onnx`, `${base}decoder_model_merged_quantized.onnx`]),
+        "q4f16",
+        cacheWith([`${base}encoder_model_q4f16.onnx`, `${base}decoder_model_merged_q4f16.onnx`]),
       ),
     ).toBe(false);
   });
   it("is false when the browser has no cache storage", async () => {
-    expect(await isModelCached("x", "q8", undefined)).toBe(false);
+    expect(await isModelCached("x", "q4f16", undefined)).toBe(false);
   });
 });

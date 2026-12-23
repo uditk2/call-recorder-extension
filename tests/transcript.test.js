@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatClock, placeSegments, toPlainText, toSrt, transcriptFileName } from "../src/domain/transcription/transcript.js";
-import { DEFAULT_MODEL_ID, modelById } from "../src/domain/transcription/models.js";
+import { modelById } from "../src/domain/transcription/models.js";
 
 describe("placing segments on the recording's clock", () => {
   it("adds the window's start to every time", () => {
@@ -61,13 +61,8 @@ describe("writing a transcript out", () => {
 
 describe("models", () => {
   it("finds a model by id and refuses an unknown one", () => {
-    expect(modelById("base").multilingual).toBe(true);
-    expect(modelById("tiny.en").multilingual).toBe(false);
+    expect(modelById("turbo").repo).toBe("onnx-community/whisper-large-v3-turbo");
     expect(() => modelById("nope")).toThrow();
-  });
-  it("uses the multilingual base model for everyone, so the language is found automatically", () => {
-    expect(DEFAULT_MODEL_ID).toBe("base");
-    expect(modelById(DEFAULT_MODEL_ID).multilingual).toBe(true);
   });
 });
 

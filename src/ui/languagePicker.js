@@ -1,31 +1,28 @@
-// The two pickers for "what do you speak in meetings". Used in the library, and in the question asked before the first transcript.
-import { DEFAULT_LANGUAGES, LANGUAGES, cleanLanguages, partnersOf } from "../domain/transcription/language.js";
-import { el, show } from "./dom.js";
+// "What language are your meetings in?" Used in the library, and in the question asked before the first transcript.
+import { DEFAULT_LANGUAGE, LANGUAGES, languageFor } from "../domain/transcription/language.js";
+import { el, setText, show } from "./dom.js";
 
 /**
- * @param {string[] | null} chosen The saved choice, or null when the person has not chosen yet.
- * @param {(codes: string[]) => void} [onChange]
+ * @param {string | null} chosen The saved choice, or null when the person has not chosen yet.
+ * @param {(code: string) => void} [onChange]
  */
 export function createLanguagePicker(chosen, onChange = () => {}) {
-  const [first, second] = chosen ? cleanLanguages(chosen) : DEFAULT_LANGUAGES;
-  const option = (l) => el("option", { text: l.name, attrs: { value: l.code } });
-  const main = el("select", { attrs: { "aria-label": "Main language" } }, LANGUAGES.map(option));
-  const other = el("select", { attrs: { "aria-label": "Second language" } });
-  const extra = el("div", { class: "row" }, [el("span", { class: "muted", text: "and" }), other]);
-  main.value = first;
-  // Only the languages that work next to the first one are offered. With none, there is no second picker.
-  const refresh = (wanted) => {
-    const partners = partnersOf(main.value);
-    other.replaceChildren(el("option", { text: "No second language", attrs: { value: "" } }), ...partners.map(option));
-    other.value = partners.some((l) => l.code === wanted) ? wanted : "";
-    show(extra, partners.length > 0);
+  const select = el(
+    "select",
+    { attrs: { "aria-label": "Meeting language" } },
+    LANGUAGES.map((l) => el("option", { text: l.name, attrs: { value: l.code } })),
+  );
+  const tip = el("span", { class: "faint" });
+  select.value = languageFor(chosen ?? DEFAULT_LANGUAGE).code;
+  const refresh = () => {
+    const text = languageFor(select.value).tip;
+    setText(tip, text ?? "");
+    show(tip, Boolean(text));
   };
-  refresh(second);
-  const value = () => cleanLanguages([main.value, other.value]);
-  main.addEventListener("change", () => {
-    refresh("");
-    onChange(value());
+  refresh();
+  select.addEventListener("change", () => {
+    refresh();
+    onChange(select.value);
   });
-  other.addEventListener("change", () => onChange(value()));
-  return { node: el("div", { class: "row languages" }, [main, extra]), value };
+  return { node: el("div", { class: "row languages" }, [select, tip]), value: () => select.value };
 }

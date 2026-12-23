@@ -42,7 +42,7 @@ Two small content scripts run only on `https://meet.google.com/*` (Google Meet),
 
 ## Remote code
 
-No. All code and fonts are inside the package. The extension makes no network requests.
+No. All code, WebAssembly and fonts are inside the package. The only network request is the one-time download of a speech model (data, not code) from huggingface.co, after the user presses "Download and transcribe".
 
 ## Data usage (dashboard checkboxes)
 

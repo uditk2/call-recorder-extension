@@ -1,10 +1,10 @@
-// Runs the Transcribe feature in a real Chromium with the extension loaded: a saved recording in its own folder, access to the
-// recordings folder, the one-time model download, the transcript, the files saved next to the recording, the cache, and Stop.
-// The model comes from a local server so the run does not need the internet; missing model files are fetched once into tests/.models.
+// Runs the library's Transcribe, Save audio and Share in a real Chromium with the extension loaded.
+// On a computer with a usable graphics chip the transcript is really made. Without one, the message that says so is checked instead.
+// Models come from a local server; missing files are fetched once into tests/.models (about 560 MB, only when there is a graphics chip).
 // The recordings folder is a folder in the browser's private file system, because a test cannot click a folder picker.
-// Run `npm run build:dev` first.
-import { execSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+// Run `npm run build:dev` first. Needs ffmpeg.
+import { execFileSync, execSync } from "node:child_process";
+import { cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -19,59 +19,67 @@ const { chromium } = playwright;
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  ${detail}` : ""}`); };
 
-// ---- the model every transcript uses, from tests/.models (fetched once) ----
-const REPO = "onnx-community/whisper-base";
-const FILES = ["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"];
+const REPO = "onnx-community/whisper-large-v3-turbo";
+const FILES = ["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder_model_q4f16.onnx", "onnx/decoder_model_merged_q4f16.onnx"];
 const modelsDir = path.resolve("tests/.models");
-for (const f of FILES) {
-  const target = path.join(modelsDir, REPO, "resolve/main", f);
-  if (existsSync(target)) continue;
-  mkdirSync(path.dirname(target), { recursive: true });
-  console.log(`fetching ${f}`);
-  execSync(`curl -sSfL -o "${target}" "https://huggingface.co/${REPO}/resolve/main/${f}"`);
-}
 
-// ---- audio: the synthetic voice, three times, with long silences between, so there are several windows ----
-const work = mkdtempSync(path.join(tmpdir(), "transcribe-smoke-"));
-const audio = path.join(work, "call.wav");
-execSync(`ffmpeg -v error -y -i tests/fixtures/voice.wav -f lavfi -t 35 -i anullsrc=r=16000:cl=mono -filter_complex "[0:a][1:a][0:a][1:a][0:a]concat=n=5:v=0:a=1" -ar 16000 -ac 1 "${audio}"`);
+// ---- two recordings like the recorder makes them: MP4 with AAC, and WebM with Opus ----
+const work = mkdtempSync(path.join(tmpdir(), "library-smoke-"));
+const ff = (...args) => execFileSync("ffmpeg", ["-v", "error", "-y", ...args]);
+const picture = ["-f", "lavfi", "-i", "testsrc=size=320x180:rate=5"];
+const RECORDINGS = {
+  "call-a": { file: "call-a.mp4", title: "MP4 call", codec: "aac", audio: "call-a-audio.m4a" },
+  "call-b": { file: "call-b.webm", title: "WebM call", codec: "opus", audio: "call-b-audio.webm" },
+};
+const video = { "call-a": ["libx264", "-pix_fmt", "yuv420p", "-movflags", "frag_keyframe+empty_moov"], "call-b": ["libvpx-vp9", "-deadline", "realtime"] };
+for (const [id, r] of Object.entries(RECORDINGS)) {
+  ff(...picture, "-i", "tests/fixtures/voice.wav", "-shortest", "-c:v", ...video[id], "-c:a", r.codec === "aac" ? "aac" : "libopus", path.join(work, r.file));
+}
+const probe = (file) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_name,codec_type:format=duration", "-of", "json", file]).toString());
 
 let modelRequests = 0;
-const modelFilesSeen = new Set();
 const server = http.createServer((req, res) => {
   res.setHeader("access-control-allow-origin", "*");
-  res.setHeader("cross-origin-resource-policy", "cross-origin");
   const pathname = decodeURIComponent(new URL(req.url, "http://x").pathname);
-  const file = pathname === "/call.wav" ? audio : path.join(modelsDir, pathname);
-  if (!existsSync(file) || (pathname !== "/call.wav" && !file.startsWith(modelsDir))) { res.statusCode = 404; res.end(); return; }
-  if (file.endsWith(".onnx")) { modelRequests++; modelFilesSeen.add(path.basename(file)); }
+  const file = pathname.startsWith("/rec/") ? path.join(work, path.basename(pathname)) : path.join(modelsDir, pathname);
+  if (!pathname.startsWith("/rec/")) modelRequests++;
+  if (!existsSync(file)) { res.statusCode = 404; res.end(); return; }
   res.setHeader("content-length", statSync(file).size);
-  res.end(readFileSync(file));
+  createReadStream(file).pipe(res);
 });
 await new Promise((r) => server.listen(8792, r));
 
-const FOLDER = "call-2026-11-03-1000-google-meet";
 const ext = mkdtempSync(path.join(tmpdir(), "call-recorder-ext-"));
 cpSync("dist-dev", ext, { recursive: true });
 let page;
 const problems = [];
 const context = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "call-recorder-profile-")), {
-  channel: "chromium",
-  headless: true,
-  args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
+  channel: "chromium", headless: true, args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
 });
+const card = (title) => page.locator("#list article", { hasText: title });
+const press = (title, name) => card(title).getByRole("button", { name, exact: true }).click();
+const dialog = () => page.locator("dialog[open]");
+/** A file in the test's recordings folder, copied out so ffprobe can read it. */
+async function readBack(folder, name) {
+  const bytes = await page.evaluate(async ([f, n]) => {
+    const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Call Recordings")).getDirectoryHandle(f);
+    return Array.from(new Uint8Array(await (await (await dir.getFileHandle(n)).getFile()).arrayBuffer()));
+  }, [folder, name]);
+  const out = path.join(work, `out-${name}`);
+  writeFileSync(out, Buffer.from(bytes));
+  return out;
+}
 
 try {
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker", { timeout: 15_000 }));
   const id = new URL(worker.url()).host;
-  await worker.evaluate((folder) => chrome.storage.local.set({
-    recordings: [{
-      id: "t1", status: "saved", startedAt: Date.now() - 600_000, durationMs: 100_000, sizeBytes: 1_000_000,
-      siteId: "google-meet", siteName: "Google Meet", host: "meet.google.com", tabTitle: "Test call", tabId: 1,
-      stagingName: "x", folder, fileName: "call.wav", mimeType: "video/mp4",
-      location: { kind: "downloads", downloadId: 1, path: `/home/me/Downloads/Call Recordings/${folder}/call.wav`, relativePath: [folder, "call.wav"] },
-    }],
-  }), FOLDER);
+  await worker.evaluate((list) => chrome.storage.local.set({
+    recordings: Object.entries(list).map(([folder, r], i) => ({
+      id: folder, status: "saved", startedAt: Date.now() - i * 1000, durationMs: 16_000, sizeBytes: 1_000_000, siteId: "google-meet", siteName: "Google Meet",
+      host: "meet.google.com", tabTitle: r.title, tabId: 1, stagingName: "x", folder, fileName: r.file, mimeType: "video/mp4",
+      location: { kind: "downloads", downloadId: 1, path: `/home/me/Downloads/Call Recordings/${folder}/${r.file}`, relativePath: [folder, r.file] },
+    })),
+  }), RECORDINGS);
 
   page = await context.newPage();
   page.on("pageerror", (e) => problems.push(e.message));
@@ -79,129 +87,124 @@ try {
   await page.goto(`chrome-extension://${id}/library.html`);
   await page.evaluate(() => localStorage.setItem("transcriptionHost", "http://localhost:8792/"));
   await page.reload();
+  await card("MP4 call").waitFor();
+  const gpu = await page.evaluate(async () => {
+    const a = await navigator.gpu?.requestAdapter();
+    return Boolean(a && !a.info?.isFallbackAdapter && a.features.has("shader-f16"));
+  });
+  console.log(`      graphics chip: ${gpu ? "yes" : "no"}`);
+  for (const name of ["Transcribe", "Save audio", "Share"]) check(`a saved recording has a ${name} button`, (await card("MP4 call").getByRole("button", { name, exact: true }).count()) === 1);
+  check("the language row is hidden until a choice is made", !(await page.locator("#language").isVisible()));
 
-  // ---- setup page: the optional third step ----
-  const setupPage = await context.newPage();
-  await setupPage.goto(`chrome-extension://${id}/setup.html`);
-  await setupPage.getByRole("button", { name: "Allow reading recordings" }).waitFor({ timeout: 15_000 });
-  const setupText = await setupPage.locator("main").innerText();
-  check("setup offers transcripts as an optional third step, naming the folder", /Transcripts \(optional\)/.test(setupText) && /Downloads\/Call Recordings/.test(setupText));
-  check("setup explains the one-time model download", /downloads a speech model once/.test(setupText));
-  check("setup shows transcripts as not allowed yet", /Not allowed yet/.test(await setupPage.locator("#transcripts-status").innerText()));
-  await setupPage.close();
-
-  check("a saved recording has a Transcribe button", (await page.getByRole("button", { name: "Transcribe", exact: true }).count()) === 1);
-
-  // ---- before access is allowed: one clear step, no picking ----
-  check("the language row is hidden until a choice is made", !(await page.locator("#languages").isVisible()));
-  await page.getByRole("button", { name: "Transcribe", exact: true }).click();
-  // ---- asked once: the languages ----
-  await page.getByRole("heading", { name: "What do you speak in meetings?" }).waitFor({ timeout: 15_000 });
-  await page.getByLabel("Second language").last().selectOption("hi");
-  await page.getByLabel("Main language").last().selectOption("hi");
-  check("the same language cannot be picked twice", (await page.getByLabel("Second language").last().inputValue()) === "");
-  await page.getByLabel("Main language").last().selectOption("en");
-  await page.getByRole("button", { name: "Continue" }).click();
+  // ---- the folder is asked for once, by whichever button comes first ----
+  await press("MP4 call", "Save audio");
   await page.getByRole("button", { name: "Allow access" }).waitFor({ timeout: 15_000 });
-  check("the access request is a pop-up over the library", await page.locator("dialog.dialog[open]").isVisible());
-  const prompt = await page.locator("dialog.dialog").innerText();
-  check("the request is short and names the folder", /Downloads\/Call Recordings/.test(prompt) && /pick the "Call Recordings" folder/.test(prompt) && prompt.length < 260, `${prompt.length} characters`);
-  check("there is nothing to choose: no file, model or language fields", (await page.locator("#transcribe-file, #transcribe-model, #transcribe-language").count()) === 0);
-
-  // ---- the person allows the folder (here: a private folder that already holds the recording) ----
-  await page.evaluate(async ([folder]) => {
+  check("the folder request names the folder", /Downloads\/Call Recordings/.test(await dialog().innerText()));
+  await page.getByRole("button", { name: "Cancel" }).click();
+  check("cancelling leaves the library as it was", (await page.locator("dialog").count()) === 0 && !(await page.locator("#error").isVisible()));
+  await page.evaluate(async (list) => {
     const root = await (await navigator.storage.getDirectory()).getDirectoryHandle("Call Recordings", { create: true });
-    const dir = await root.getDirectoryHandle(folder, { create: true });
-    const handle = await dir.getFileHandle("call.wav", { create: true });
-    const writable = await handle.createWritable();
-    await writable.write(await (await fetch("http://localhost:8792/call.wav")).arrayBuffer());
-    await writable.close();
+    for (const [folder, r] of Object.entries(list)) {
+      const dir = await root.getDirectoryHandle(folder, { create: true });
+      const out = await (await dir.getFileHandle(r.file, { create: true })).createWritable();
+      await out.write(await (await fetch(`http://localhost:8792/rec/${r.file}`)).blob());
+      await out.close();
+    }
     const db = await new Promise((resolve, reject) => {
       const req = indexedDB.open("call-recorder", 1);
       req.onupgradeneeded = () => req.result.createObjectStore("handles");
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
-    await new Promise((resolve, reject) => {
+    await new Promise((resolve) => {
       const tx = db.transaction("handles", "readwrite");
       tx.objectStore("handles").put(root, "recordings-root");
       tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
     });
     db.close();
-  }, [FOLDER]);
-  await page.getByRole("button", { name: "Cancel" }).click();
-  check("the request is a pop-up, and cancelling leaves the library as it was", (await page.locator("dialog[open]").count()) === 0);
+  }, RECORDINGS);
 
-  // ---- first transcript: starts by itself, explains the one-time download ----
-  await page.getByRole("tab", { name: "Recordings" }).click();
-  await page.getByRole("button", { name: "Transcribe", exact: true }).click();
-  await page.locator("progress").waitFor({ timeout: 15_000 });
-  check("it starts by itself, with no Start button and no question", (await page.getByRole("button", { name: "Start" }).count()) === 0 && (await page.locator("dialog[open]").count()) === 0);
-  check("the chosen languages are shown", /Languages: English/.test(await page.locator("#pane-transcripts").innerText()) && (await page.locator("#languages").isVisible()));
-  check("the one-time model download is explained", /One time only/.test(await page.locator("#pane-transcripts").innerText()));
-  const t0 = Date.now();
-  await page.getByRole("button", { name: "Copy text" }).waitFor({ timeout: 480_000 });
-  const seconds = ((Date.now() - t0) / 1000).toFixed(0);
-  const lines = await page.locator(".transcript-text .seg").evaluateAll((n) => n.map((e) => [e.querySelector("time").textContent, e.querySelector("span").textContent]));
-  const text = lines.map((l) => l[1]).join(" ").toLowerCase();
-  console.log(`      ${lines.length} lines in ${seconds}s`);
-  console.log(lines.map((l) => `      ${l[0]}  ${l[1]}`).join("\n"));
-  check("the transcript has the spoken words", /hello everyone/.test(text) && /release/.test(text) && /your own computer/.test(text));
-  check("the same speech appears three times, at the right places", lines.filter((l) => /hello everyone/i.test(l[1])).length === 3);
-  const starts = lines.filter((l) => /hello everyone/i.test(l[1])).map((l) => l[0]);
-  check("timestamps follow the recording's clock, not the trimmed audio", starts[0] === "0:00" && starts[1] === "0:51" && starts[2] === "1:42", starts.join(", "));
-  check("both model files were downloaded", modelFilesSeen.size === 2, `${[...modelFilesSeen].join(", ")}`);
-  const requestsAfterFirstRun = modelRequests;
-  check("the model is kept in the browser's cache", await page.evaluate(async () => (await (await caches.open("transformers-cache")).keys()).some((r) => r.url.endsWith("decoder_model_merged_quantized.onnx"))));
-
-  // ---- the transcript sits in the recording's own folder ----
-  check("the page says where the files were saved", /transcript\.txt and call\.srt/.test(await page.locator("#pane-transcripts").innerText()));
-  const saved = await page.evaluate(async (folder) => {
-    const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Call Recordings")).getDirectoryHandle(folder);
-    const out = {};
-    for await (const [name, handle] of dir.entries()) out[name] = handle.kind === "file" ? (await (await handle.getFile()).text()).slice(0, 60).replace(/\s+/g, " ") : "";
-    return out;
-  }, FOLDER);
-  check("the folder holds the recording, transcript.txt and subtitles named after it", Object.keys(saved).sort().join(",") === "call.srt,call.wav,transcript.txt", Object.keys(saved).join(","));
-  check("transcript.txt starts with a time and the first words", /^\[0:00\] Hello everyone/.test(saved["transcript.txt"] ?? ""), saved["transcript.txt"]);
-  check("call.srt is in subtitle format", /^1 00:00:00,\d{3} --> /.test(saved["call.srt"] ?? ""), saved["call.srt"]);
-
-  // ---- saved in the app too, and downloadable ----
-  await page.getByRole("button", { name: "Back" }).click();
-  check("the transcript is listed", (await page.locator("#pane-transcripts .card .title").first().innerText()) === "Test call");
-  await page.getByRole("button", { name: "Open" }).click();
-  check("opening it shows the lines again", (await page.locator(".transcript-text .seg").count()) === lines.length);
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save as subtitles" }).click()]);
-  check("subtitles download as an .srt file", download.suggestedFilename() === "Test call transcript.srt");
-
-  // ---- second run: no download note, nothing fetched, and Stop works ----
-  await page.getByRole("button", { name: "Transcribe again" }).click();
-  await page.locator("progress").waitFor({ timeout: 15_000 });
-  check("the second time there is no download note", !/One time only/.test(await page.locator("#pane-transcripts").innerText()));
-  for (let i = 0; i < 90; i++) {
-    if (/Part \d+ of/.test(await page.locator("#pane-transcripts").innerText())) break;
-    await page.waitForTimeout(2000);
+  // ---- Save audio ----
+  for (const [folder, r] of Object.entries(RECORDINGS)) {
+    await press(r.title, "Save audio");
+    await card(r.title).getByText("Audio saved next to the recording").waitFor({ timeout: 30_000 });
+    const got = probe(await readBack(folder, r.audio));
+    const want = probe(path.join(work, r.file));
+    check(`${r.title}: only the sound, in its own ${r.codec} coding`, got.streams.length === 1 && got.streams[0].codec_name === r.codec, JSON.stringify(got.streams));
+    check(`${r.title}: the whole length`, Math.abs(got.format.duration - want.format.duration) < 0.6, `${got.format.duration} of ${want.format.duration}`);
   }
-  await page.getByRole("button", { name: "Stop" }).click();
-  await page.getByRole("button", { name: "Open" }).waitFor({ timeout: 120_000 });
-  check("no model file was downloaded the second time", modelRequests === requestsAfterFirstRun, `${modelRequests} vs ${requestsAfterFirstRun}`);
-  check("Stop returns to the list", (await page.getByRole("button", { name: "Open" }).count()) === 1);
 
-  // ---- delete ----
-  await page.getByRole("button", { name: "Delete" }).click();
-  await page.getByText("No transcripts yet").waitFor();
-  check("deleting removes the transcript", true);
-  // ---- setup after access is allowed ----
-  const setupAgain = await context.newPage();
-  await setupAgain.goto(`chrome-extension://${id}/setup.html`);
-  await setupAgain.getByText("Allowed", { exact: true }).waitFor({ timeout: 15_000 });
-  check("setup shows transcripts as allowed once the folder is kept", true);
-  await setupAgain.close();
+  // ---- Share ----
+  await page.evaluate(() => {
+    window.shared = [];
+    navigator.canShare = () => true;
+    navigator.share = async (d) => { if (!navigator.userActivation.isActive) throw new Error("no click"); window.shared.push(d.files.map((f) => [f.name, f.type, f.size])); };
+  });
+  await press("MP4 call", "Share");
+  await dialog().getByText(/Audio \(/).waitFor({ timeout: 30_000 });
+  check("without a transcript only the audio is offered", (await dialog().locator("input[type=checkbox]").count()) === 1);
+  await dialog().getByRole("button", { name: "Share", exact: true }).click();
+  await dialog().waitFor({ state: "detached" });
+  const shared = await page.evaluate(() => window.shared);
+  check("Share hands over the audio file", shared.length === 1 && shared[0].length === 1 && shared[0][0][0] === "call-a-audio.m4a" && shared[0][0][2] > 1000, JSON.stringify(shared));
+  await page.evaluate(() => { navigator.canShare = () => false; });
+  await press("WebM call", "Share");
+  await dialog().getByRole("button", { name: "Save files" }).click();
+  await dialog().getByText("Saved next to the recording.").waitFor({ timeout: 15_000 });
+  check("a computer that cannot share saves the files instead", true);
+  await dialog().getByRole("button", { name: "Close" }).click();
+
+  // ---- Transcribe ----
+  await press("MP4 call", "Transcribe");
+  if (!gpu) {
+    await page.getByRole("heading", { name: "Transcripts won't work on this computer" }).waitFor({ timeout: 15_000 });
+    check("a computer without a graphics chip is told so, before any question or download", modelRequests === 0 && (await dialog().locator("select").count()) === 0);
+    await page.getByRole("button", { name: "OK" }).click();
+    check("and stays on the recordings", await page.locator("#pane-recordings").isVisible());
+  } else {
+    for (const f of FILES) {
+      const target = path.join(modelsDir, REPO, "resolve/main", f);
+      if (existsSync(target)) continue;
+      mkdirSync(path.dirname(target), { recursive: true });
+      console.log(`fetching ${f}`);
+      execFileSync("curl", ["-sSfL", "-o", target, `https://huggingface.co/${REPO}/resolve/main/${f}`]);
+    }
+    await page.getByRole("heading", { name: "Transcribe on this computer" }).waitFor({ timeout: 15_000 });
+    await dialog().getByText(/about 560 MB, one time only/).waitFor();
+    check("the download and its size are told before anything is fetched", modelRequests === 0);
+    check("there is one language picker, starting on English", (await dialog().locator("select").count()) === 1 && (await dialog().locator("select").inputValue()) === "en");
+    await dialog().locator("select").selectOption("hinglish");
+    await dialog().getByText(/about 600 MB/).waitFor();
+    check("the size follows the language", true);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    check("cancelling downloads nothing", modelRequests === 0);
+    await press("MP4 call", "Transcribe");
+    await page.getByRole("button", { name: "Download and transcribe" }).click();
+    await page.getByRole("button", { name: "Copy text" }).waitFor({ timeout: 480_000 });
+    const text = (await page.locator(".transcript-text").innerText()).toLowerCase();
+    check("the transcript has the spoken words", /hello everyone/.test(text) && /release/.test(text) && /your own computer/.test(text), text.slice(0, 80).replace(/\s+/g, " "));
+    const saved = await page.evaluate(async () => {
+      const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Call Recordings")).getDirectoryHandle("call-a");
+      const names = []; for await (const n of dir.keys()) names.push(n); return names.sort().join(",");
+    });
+    check("the folder holds the video, its sound, the text and the subtitles", saved === "call-a-audio.m4a,call-a.mp4,call-a.srt,transcript.txt", saved);
+    check("the language row is shown", await page.locator("#language").isVisible());
+    const before = modelRequests;
+    await page.getByRole("tab", { name: "Recordings" }).click();
+    await page.evaluate(() => { navigator.canShare = () => true; });
+    await press("MP4 call", "Share");
+    await dialog().getByText(/Audio \(/).waitFor({ timeout: 30_000 });
+    await dialog().getByRole("button", { name: "Share", exact: true }).click();
+    const both = (await page.evaluate(() => window.shared)).at(-1);
+    check("with a transcript, both are shared", both.length === 2 && both[1][1] === "text/plain", JSON.stringify(both));
+    await press("MP4 call", "Transcribe");
+    await page.getByRole("button", { name: "Copy text" }).waitFor({ timeout: 120_000 });
+    check("the second time it starts at once and downloads nothing", modelRequests === before && (await page.locator("dialog").count()) === 0);
+  }
   check("no errors in the page console", problems.length === 0, problems.slice(0, 3).join(" | "));
 } catch (e) {
-  check("the transcribe test ran to the end", false, String(e).slice(0, 400));
-  if (page) console.log("--- page text ---\n" + (await page.locator("#pane-transcripts").innerText().catch(() => "?")) + "\n--- error box ---\n" + (await page.locator("#error").innerText().catch(() => "?")) + "\n--- console ---\n" + problems.join("\n"));
+  check("the test ran to the end", false, String(e).slice(0, 500));
+  if (page) console.log((await page.locator("body").innerText().catch(() => "?")) + "\n--- console ---\n" + problems.join("\n"));
 } finally {
   await context.close();
   server.close();

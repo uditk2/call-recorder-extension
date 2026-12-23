@@ -2,9 +2,7 @@ import { KeyValueTranscriptRepository } from "../application/keyValueTranscriptR
 import { TranscriptionService } from "../application/transcriptionService.js";
 import { CONFIG } from "../config.js";
 import { ChromeKeyValueStore } from "../infra/chromeKeyValueStore.js";
-import { bestModelId, modelById } from "../domain/transcription/models.js";
 import { createRecordingsAccess } from "./createRecordingsAccess.js";
-import { canUseGpu } from "./gpuSupport.js";
 import { lazyEngine } from "./lazyEngine.js";
 import { RecordingFolderFiles } from "./recordingFolderFiles.js";
 import { WebAudioDecoder } from "./webAudioDecoder.js";
@@ -18,9 +16,6 @@ export function createLibraryTranscription() {
     return createTransformersEngine({
       wasmPaths: chrome.runtime.getURL("transcribe/ort/"),
       remoteHost,
-      // Extra threads need a cross-origin isolated page, and isolating the extension's pages stops Chrome from starting tab capture
-      // (the recorder fails with "Error starting tab capture"). So the model runs on one thread, in a worker of its own.
-      threads: 1,
     });
   });
   const repository = new KeyValueTranscriptRepository(new ChromeKeyValueStore());
@@ -32,7 +27,5 @@ export function createLibraryTranscription() {
     clock: { now: () => Date.now() },
     files: new RecordingFolderFiles(access),
   });
-  /** The model for these languages on this computer. */
-  const pickModel = async (languages) => modelById(bestModelId({ gpu: await canUseGpu(), languages }));
-  return { service, repository, engine, access, pickModel };
+  return { service, repository, engine, access };
 }

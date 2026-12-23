@@ -48,6 +48,17 @@ await build({
   define: { __DEV_BUILD__: String(DEV) },
   logLevel: "info",
 });
+// Save audio and Share: the part that takes the sound out of a recording, also read only when it is used.
+await build({
+  entryPoints: { extractor: "src/audio/audioExtractor.js" },
+  outdir: `${OUT}/audio`,
+  bundle: true,
+  format: "esm",
+  target: "chrome116",
+  minify: true,
+  legalComments: "eof",
+  logLevel: "info",
+});
 mkdirSync(`${OUT}/transcribe/ort`, { recursive: true });
 for (const f of ["ort-wasm-simd-threaded.asyncify.mjs", "ort-wasm-simd-threaded.asyncify.wasm"]) {
   cpSync(`node_modules/onnxruntime-web/dist/${f}`, `${OUT}/transcribe/ort/${f}`);

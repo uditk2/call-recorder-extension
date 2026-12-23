@@ -39,16 +39,16 @@ describe("key value repositories", () => {
   });
   it("reads settings with defaults and merges patches", async () => {
     const settings = new KeyValueSettingsStore(new MemoryStore());
-    expect(await settings.read()).toEqual({ noiseReduction: true, folderName: null, languages: null, setupDone: false });
+    expect(await settings.read()).toEqual({ noiseReduction: true, folderName: null, language: null, setupDone: false });
     expect(await settings.write({ setupDone: true })).toEqual({
       noiseReduction: true,
-      folderName: null, languages: null,
+      folderName: null, language: null,
       setupDone: true,
     });
     expect(await settings.write({ folderName: "Calls", noiseReduction: false })).toEqual({
       noiseReduction: false,
       folderName: "Calls",
-      languages: null,
+      language: null,
       setupDone: true,
     });
   });

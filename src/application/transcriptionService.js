@@ -1,6 +1,6 @@
 import { AppError, messageOf } from "../domain/errors.js";
-import { cleanLanguages, decodingFor } from "../domain/transcription/language.js";
-import { DEFAULT_MODEL_ID, isTrainedOn, modelById } from "../domain/transcription/models.js";
+import { decodingFor, languageFor } from "../domain/transcription/language.js";
+import { modelForLanguage } from "../domain/transcription/models.js";
 import { planWindows } from "../domain/transcription/speechPlanner.js";
 import { placeSegments } from "../domain/transcription/transcript.js";
 
@@ -21,28 +21,27 @@ export class TranscriptionService {
    * @param {object} job
    * @param {{ id: string; title: string }} job.record The recording, with whatever the file store needs to find its folder.
    * @param {Blob} job.file The recording's audio or video file.
-   * @param {string} [job.modelId] Defaults to the one model every transcript uses.
-   * @param {string[]} [job.languages] The one or two languages spoken, as codes. English when left out.
+   * @param {string} [job.language] The language of the call, as a code from LANGUAGES. English when left out.
    * @param {(p: import("../domain/transcription/ports.js").TranscriptionProgress) => void} [job.onProgress]
    * @param {AbortSignal} [job.signal] Aborting stops after the window that is running.
    * @returns {Promise<import("../domain/transcription/transcript.js").Transcript>}
    */
-  async run({ record, file, modelId = DEFAULT_MODEL_ID, languages, onProgress = () => {}, signal }) {
+  async run({ record, file, language, onProgress = () => {}, signal }) {
     const stopIfAborted = () => {
       if (signal?.aborted) throw new AppError("cancelled", "Transcription stopped.");
     };
+    const model = modelForLanguage(language);
     onProgress({ phase: "decoding" });
     const pcm = await this.d.decoder.decode(file);
     stopIfAborted();
 
-    await this.d.engine.prepare(modelId, (p) => onProgress({ phase: "model", ...p }));
+    await this.d.engine.prepare(model.id, (p) => onProgress({ phase: "model", ...p }));
     stopIfAborted();
 
-    const plan = planWindows(pcm, SAMPLE_RATE, { maxWindowSec: modelById(modelId).windowSec });
+    const plan = planWindows(pcm, SAMPLE_RATE, { maxWindowSec: model.windowSec });
     const segments = [];
     const started = this.d.clock.now();
-    const chosen = cleanLanguages(languages);
-    const decoding = decodingFor(chosen, isTrainedOn(modelById(modelId), chosen));
+    const decoding = decodingFor(language);
     const total = plan.windows.length;
     for (const [i, w] of plan.windows.entries()) {
       // Checked before each window, so a stop that arrives while a window is running takes effect as soon as that window ends.
@@ -66,8 +65,8 @@ export class TranscriptionService {
       recordId: record.id,
       title: record.title,
       createdAt: this.d.clock.now(),
-      model: modelId,
-      languages: chosen,
+      model: model.id,
+      language: languageFor(language).code,
       durationSec: plan.totalSec,
       segments,
     };

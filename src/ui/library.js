@@ -3,7 +3,10 @@ import { ChromeKeyValueStore } from "../infra/chromeKeyValueStore.js";
 import { formatBytes, formatDuration } from "../shared/format.js";
 import { createLibraryTranscription } from "../transcription/createLibraryTranscription.js";
 import { background, byId, el, setText, show, showError } from "./dom.js";
+import { RecordingAudio, extractAudioLazily } from "../audio/recordingAudio.js";
 import { createLanguagePicker } from "./languagePicker.js";
+import { requireFolder } from "./prompts.js";
+import { openShareDialog } from "./shareDialog.js";
 import { createTranscriptsView } from "./transcripts.js";
 const list = byId("list");
 const empty = byId("empty");
@@ -13,31 +16,36 @@ const titleOf = (r) => r.tabTitle || r.siteName;
 /** What the Transcripts tab needs to find a recording and save its transcript next to it. */
 const forTranscript = (r) => ({ id: r.id, title: titleOf(r), fileName: r.fileName, folder: r.folder, location: r.location });
 const settings = new KeyValueSettingsStore(new ChromeKeyValueStore());
-const languages = {
-  read: async () => (await settings.read()).languages,
-  save: async (codes) => {
-    await settings.write({ languages: codes });
-    await showLanguages();
+const language = {
+  read: async () => (await settings.read()).language,
+  save: async (code) => {
+    await settings.write({ language: code });
+    await showLanguage();
   },
 };
 /** The row above the list, there once the person has chosen. Changing it counts for every transcript made from then on. */
-async function showLanguages() {
-  const chosen = await languages.read();
-  show(byId("languages"), chosen !== null);
+async function showLanguage() {
+  const chosen = await language.read();
+  show(byId("language"), chosen !== null);
   if (!chosen) return;
-  const picker = createLanguagePicker(chosen, (codes) => void settings.write({ languages: codes }).catch((e) => showError(errorBox, e)));
+  const picker = createLanguagePicker(chosen, (code) => void settings.write({ language: code }).catch((e) => showError(errorBox, e)));
   byId("language-picker").replaceChildren(picker.node);
 }
+const transcription = createLibraryTranscription();
+const audio = new RecordingAudio({ access: transcription.access, extract: extractAudioLazily });
+/** What Save audio did, by recording, for as long as this page is open. */
+const audioNotes = new Map();
 const view = createTranscriptsView({
-  languages,
+  language,
   container: byId("pane-transcripts"),
-  transcription: createLibraryTranscription(),
+  transcription,
   findRecord: async (id) => {
     const r = (await background("recording/list", {})).find((x) => x.id === id);
     return r && forTranscript(r);
   },
   onError: (e) => showError(errorBox, e),
   onClearError: () => show(errorBox, false),
+  onRunning: () => selectTab("transcripts"),
 });
 function selectTab(name) {
   for (const id of ["recordings", "transcripts"]) {
@@ -58,6 +66,36 @@ const STATUS = {
 function whereText(r) {
   if (r.status !== "saved" || !r.location) return null;
   return r.location.kind === "folder" ? `Folder: ${r.location.folderName}` : r.location.path;
+}
+async function saveAudio(r) {
+  const record = forTranscript(r);
+  const root = await requireFolder(transcription.access, record);
+  if (!root) return;
+  audioNotes.set(r.id, "Taking the audio out...");
+  await load();
+  try {
+    const file = await audio.save(root, record);
+    audioNotes.set(r.id, `Audio saved next to the recording: ${file.name} (${formatBytes(file.size)})`);
+  } catch (e) {
+    audioNotes.delete(r.id);
+    throw e;
+  }
+}
+async function share(r) {
+  const record = forTranscript(r);
+  const root = await requireFolder(transcription.access, record);
+  if (!root) return;
+  const transcript = await transcription.repository.get(r.id);
+  openShareDialog({
+    title: record.title,
+    audio: audio.make(root, record),
+    transcript,
+    save: async (files) => {
+      for (const file of files) await transcription.access.writeNextTo(root, record, file.name, file);
+      if (r.location?.kind === "downloads") await background("recording/reveal", { recordId: r.id }).catch(() => {});
+      return "Saved next to the recording.";
+    },
+  });
 }
 function button(label, onClick, extra = "") {
   return el("button", {
@@ -89,10 +127,9 @@ function card(r) {
   }
   if (r.status === "saved") {
     actions.push(
-      button("Transcribe", async () => {
-        selectTab("transcripts");
-        await view.startFor(forTranscript(r));
-      }),
+      button("Transcribe", () => view.startFor(forTranscript(r))),
+      button("Save audio", () => saveAudio(r)),
+      button("Share", () => share(r)),
     );
   }
   if (!live && !(r.status === "saved" && r.location?.kind === "downloads")) {
@@ -112,6 +149,7 @@ function card(r) {
       r.sizeBytes !== undefined ? el("span", { text: formatBytes(r.sizeBytes) }) : null,
     ]),
     where ? el("div", { class: "faint clip", text: where, attrs: { title: where } }) : null,
+    audioNotes.has(r.id) ? el("p", { class: "notice", text: audioNotes.get(r.id) }) : null,
     r.warning ? el("p", { class: "notice warn", text: r.warning }) : null,
     r.error && r.status !== "saved" ? el("p", { class: "notice err", text: r.error }) : null,
     actions.length ? el("div", { class: "row" }, actions) : null,
@@ -132,4 +170,4 @@ async function load() {
 }
 setText(byId("empty"), "No recordings yet. Open a call tab, click the extension icon and press Start.");
 void load();
-void showLanguages();
+void showLanguage();

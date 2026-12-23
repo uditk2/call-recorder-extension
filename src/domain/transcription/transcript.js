@@ -13,7 +13,7 @@
  * @property {string} title
  * @property {number} createdAt
  * @property {string} model Model id.
- * @property {string[]} [languages] The one or two languages the person said were spoken. Older transcripts lack it.
+ * @property {string} [language] The language the person said the call was in. Older transcripts may lack it.
  * @property {number} durationSec Length of the recording.
  * @property {TranscriptSegment[]} segments
  * @property {string[]} [files] Names of the text files saved next to the recording.

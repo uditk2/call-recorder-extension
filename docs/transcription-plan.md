@@ -119,6 +119,8 @@ Mixed speech: 20 minutes from six Hindi-English lectures (MUCS, OpenSLR 104). "S
 
 An example sentence does not carry over to other pairs. For Spanish and English it made the model translate the English call into Spanish. So a pair is offered only when there is a model trained on it, and for now that is Hindi and English.
 
+Since 0.2.3 that pair is one entry in the list, Hinglish, because that is what its model was trained on. There is one picker, no second language, and the small model for the processor is gone: a transcript that gets one word in four wrong is worse than none, so computers without a usable graphics chip are told instead.
+
 Single languages, character errors on 15 read sentences each (FLEURS): Spanish 0.8%, Tamil 22%, Kannada 36%, Bengali 74%. The Indian languages other than Hindi are therefore not offered. The other languages in the picker are ones Whisper is known to write well, but we have not measured them.
 
 ## Still to do

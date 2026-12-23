@@ -2,7 +2,7 @@
 // Kept apart from the engine so the page can ask "is it downloaded?" without loading the engine, which is large.
 export const MODEL_CACHE_NAME = "transformers-cache";
 /** How Transformers.js names the files of each compressed version. */
-const FILE_SUFFIX = { q8: "quantized", q4f16: "q4f16" };
+const FILE_SUFFIX = { q4f16: "q4f16" };
 
 /**
  * @param {string} repo Hugging Face repository, for example "onnx-community/whisper-base".

@@ -1,18 +1,30 @@
-// The languages people speak in their calls. The person picks one, or two that they mix, and every part of every call is written with
-// that choice. Nothing is detected: people switch language in the middle of a sentence, so one guess per stretch of audio is wrong.
+// The language of a person's calls. They pick one, once, and every part of every call is written with it. Nothing is detected: people
+// switch language in the middle of a sentence, so a guess per stretch of audio is wrong for them.
 //
-// Only what was measured to work is offered. Whisper is told one language per stretch, and on mixed speech it translates or garbles the
-// other one, so a pair needs a model trained on that mix. See docs/transcription-plan.md, "Two languages in one call, measured".
+// Hinglish is a language here, not a mix of two. Whisper is told one language and garbles or translates the other, but there is a Whisper
+// model trained on Hinglish itself. Another mix can join the list when it has such a model. How this was measured is in
+// docs/transcription-plan.md, "Two languages in one call, measured".
 
-/** @type {{ code: string; name: string }[]} Whisper's codes. Languages the model writes poorly (Tamil, Kannada, Bengali ...) are left out. */
+/**
+ * @typedef {object} CallLanguage
+ * @property {string} code
+ * @property {string} name
+ * @property {string} [modelId] The model for it, when it is not the general one.
+ * @property {string} [whisperCode] What Whisper is told, when it is not the code itself.
+ * @property {string} [tip] Shown under the picker when it is chosen.
+ */
+
+/** @type {CallLanguage[]} In alphabetical order. Languages the model writes poorly (Tamil, Kannada, Bengali ...) are left out. */
 export const LANGUAGES = [
-  { code: "en", name: "English" },
-  { code: "hi", name: "Hindi" },
   { code: "ar", name: "Arabic" },
   { code: "zh", name: "Chinese" },
   { code: "nl", name: "Dutch" },
+  { code: "en", name: "English" },
   { code: "fr", name: "French" },
   { code: "de", name: "German" },
+  { code: "hi", name: "Hindi", tip: "Written in Hindi letters. If English is mixed in, choose Hinglish." },
+  // Its model was trained on Hinglish written in English letters, with the language set to English.
+  { code: "hinglish", name: "Hinglish", modelId: "hinglish", whisperCode: "en", tip: "Written in English letters." },
   { code: "id", name: "Indonesian" },
   { code: "it", name: "Italian" },
   { code: "ja", name: "Japanese" },
@@ -24,66 +36,18 @@ export const LANGUAGES = [
   { code: "vi", name: "Vietnamese" },
 ];
 
-/**
- * @typedef {object} LanguagePair Two languages mixed in one call.
- * @property {[string, string]} codes
- * @property {{ language: string; hint?: string }} trained How to ask a model trained on this mix.
- * @property {{ language: string; hint?: string }} general How to ask an ordinary model, on a computer that cannot run the trained one. The
- *   hint is a sentence in the style wanted, which the model copies. Short: a long one gets copied into the transcript.
- */
-
-/** @type {LanguagePair[]} */
-export const PAIRS = [
-  {
-    codes: ["hi", "en"],
-    trained: { language: "en" },
-    // In English letters on purpose. With Hindi letters here, a stretch of plain English comes out as gibberish.
-    general: { language: "hi", hint: "Namaste, kaise ho? Haan, theek hai. Main kal bhej deta hoon." },
-  },
-];
+/** What the picker starts from. */
+export const DEFAULT_LANGUAGE = "en";
 
 const byCode = new Map(LANGUAGES.map((l) => [l.code, l]));
 
-/** What a new user starts from in the pickers. */
-export const DEFAULT_LANGUAGES = ["en"];
-
-/** The pair two codes make, in either order. */
-export function pairOf(codes) {
-  return codes.length === 2 ? PAIRS.find((p) => p.codes.every((c) => codes.includes(c))) : undefined;
+/** The language for a code, or the default. Stored choices go through this, so an old or broken one cannot stop a transcript. */
+export function languageFor(code) {
+  return byCode.get(code) ?? byCode.get(DEFAULT_LANGUAGE);
 }
 
-/** The languages that can be picked next to this one. */
-export function partnersOf(code) {
-  return PAIRS.filter((p) => p.codes.includes(code)).map((p) => byCode.get(p.codes.find((c) => c !== code)));
-}
-
-/**
- * One known language, or a pair we support, or the default. Stored choices go through this, so an old or broken one cannot stop a transcript.
- * @param {unknown} codes
- * @returns {string[]}
- */
-export function cleanLanguages(codes) {
-  const known = Array.isArray(codes) ? [...new Set(codes)].filter((c) => byCode.has(c)).slice(0, 2) : [];
-  if (pairOf(known)) return known;
-  return known.length ? [known[0]] : [...DEFAULT_LANGUAGES];
-}
-
-/** "Hindi + English" */
-export function languagesLabel(codes) {
-  return cleanLanguages(codes)
-    .map((c) => byCode.get(c).name)
-    .join(" + ");
-}
-
-/**
- * How to ask a model to write a call in the chosen languages.
- * @param {string[]} codes
- * @param {boolean} [trained] The model was trained on this pair.
- * @returns {{ language: string; hint?: string }}
- */
-export function decodingFor(codes, trained = false) {
-  const chosen = cleanLanguages(codes);
-  const pair = pairOf(chosen);
-  if (!pair) return { language: chosen[0] };
-  return trained ? pair.trained : pair.general;
+/** What the engine is told. @returns {{ language: string }} */
+export function decodingFor(code) {
+  const l = languageFor(code);
+  return { language: l.whisperCode ?? l.code };
 }
