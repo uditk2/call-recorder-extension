@@ -28,6 +28,15 @@ const LIBRARY = [
   rec({ id: "3", startedAt: at(1, 4, 0), durationMs: 912_000, sizeBytes: 31_000_000, siteId: "google-meet", siteName: "Google Meet", host: "meet.google.com", tabTitle: "Customer call", fileName: "c.mp4", status: "unfinished", error: "This recording was cut short." }),
   rec({ id: "2", startedAt: at(0, 8, 45), durationMs: 1210_000, sizeBytes: 44_000_000, siteId: "google-meet", siteName: "Google Meet", host: "meet.google.com", tabTitle: "Interview with Priya", fileName: "d.webm", mimeType: "video/webm", location: { kind: "folder", folderName: "Calls" } }),
 ];
+const SPOKEN = [
+  [0, "Good morning everyone, thanks for joining."],
+  [5, "Let us start with the new sign-up page. The first version went out on Monday."],
+  [14, "People finish it faster now, but some of them stop at the last step."],
+  [22, "I think the button is easy to miss on a small screen."],
+  [28, "Agreed. I will make it larger and share a new version tomorrow."],
+  [36, "Great. Then let us look at the numbers again on Friday."],
+];
+const TRANSCRIPTS = [{ recordId: "5", title: "Design review", createdAt: at(2, 6, 20), durationSec: 2530, language: "en", segments: SPOKEN.map(([start, text]) => ({ start, end: start + 5, text })), files: ["transcript.txt", "call-2026-11-02-1105.srt"] }];
 const MEET = { siteId: "google-meet", siteName: "Google Meet", host: "meet.google.com", tabTitle: "Weekly planning", consent: "recorder-confirms" };
 
 // ---------- the real pages, with a stand-in for the chrome.* APIs ----------
@@ -47,7 +56,7 @@ function stubChrome(data) {
 async function capture(browser, spec) {
   const context = await browser.newContext({ viewport: spec.viewport, deviceScaleFactor: 2, locale: "en-US", timezoneId: "Asia/Kolkata" });
   const page = await context.newPage();
-  await page.addInitScript(stubChrome, { replies: spec.replies, storage: { settings: spec.settings ?? { folderName: null, setupDone: true } } });
+  await page.addInitScript(stubChrome, { replies: spec.replies, storage: { settings: spec.settings ?? { folderName: null, setupDone: true, language: "en" }, transcripts: spec.transcripts ?? [] } });
   await page.goto(pathToFileURL(path.join(DIST, spec.page)).href);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
@@ -150,6 +159,15 @@ try {
       html: (img) => side("Record Google Meet calls", "Your voice and everyone else's, in one file on your computer. No bot, no account.", img, 500),
     },
     {
+      name: "transcript", page: "library.html", viewport: { width: 760, height: 640 }, element: "main",
+      replies: { "recording/list": LIBRARY }, transcripts: TRANSCRIPTS,
+      before: async (p) => {
+        await p.getByRole("button", { name: "Open transcript" }).click();
+        await p.getByRole("button", { name: "Copy text" }).waitFor();
+      },
+      html: (img) => wide("Turn a recording into text (beta)", "Made on your computer, never uploaded. Needs a graphics chip that Chrome can use.", img, 820),
+    },
+    {
       name: "popup-shared", ...popup,
       replies: {
         "recording/status": { phase: "recording", recordId: "1", startedAgoMs: 1_325_000, siteName: "Google Meet", tabTitle: "Weekly planning" },
@@ -158,22 +176,14 @@ try {
       html: (img) => side("Records the sound you share", "Share a tab or screen in the call and its sound goes into the recording while you share it.", img, 560),
     },
     {
-      name: "popup-recording", ...popup,
-      replies: {
-        "recording/status": { phase: "recording", recordId: "1", startedAgoMs: 754_000, siteName: "Google Meet", tabTitle: "Weekly planning" },
-        "recording/levels": { levels: { micIn: 0.12, mic: 0.09, tab: 0.045, noiseReductionBypassed: false } },
-      },
-      html: (img) => side("See that your voice is being recorded", "Live meters for you and the call. The recording keeps going when you close the popup.", img, 560),
-    },
-    {
       name: "library", page: "library.html", viewport: { width: 760, height: 640 }, element: "main",
-      replies: { "recording/list": LIBRARY },
+      replies: { "recording/list": LIBRARY }, transcripts: TRANSCRIPTS,
       html: (img) => wide("Find every recording in one place", "Time, length, size and the tab title. Unfinished recordings can be saved later.", img, 820),
     },
     {
       name: "setup", page: "setup.html", viewport: { width: 760, height: 700 }, element: "main",
       replies: {}, settings: { folderName: null, setupDone: false },
-      html: (img) => wide("Set up once", "Allow your microphone, choose where recordings go, and turn on transcripts if you want them. Nothing is uploaded.", img, 820),
+      html: (img) => wide("Set up once", "Allow your microphone, choose where recordings go, and turn on transcripts if you want.", img, 820),
     },
   ];
   let n = 1;
