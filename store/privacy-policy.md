@@ -25,13 +25,13 @@ We do not collect, see, sell or share any of it. Transcripts are made by the mod
 
 ## How long it is kept
 
-Until you delete it. You can remove a recording from the library page, delete its file, or delete the file yourself. Uninstalling the extension removes the library, transcripts, downloaded models and settings. Files you saved stay where you saved them until you delete them.
+Until you delete it. You can remove a recording from the My recordings page, delete its file, or delete the file yourself. Uninstalling the extension removes the library, transcripts, downloaded models and settings. Files you saved stay where you saved them until you delete them.
 
 ## What each permission is for
 
 - **Tab capture and offscreen document:** to record the tab you chose and keep recording when the popup closes.
 - **Active tab:** to read the title and address of the tab you clicked the extension on, and only that tab.
-- **Downloads:** to save the recording to your Downloads folder and to show or delete it from the library.
+- **Downloads:** to save the recording to your Downloads folder and to show or delete it from My recordings.
 - **Folder access (asked once, only if you use transcripts, Save audio or Share):** Chrome does not let an extension read your Downloads folder by itself. On the setup page, or the first time you press Transcribe, Save audio or Share, Chrome asks you to allow the "Call Recordings" folder. The extension then reads only the recording you pressed a button on, and saves its transcript or audio in that recording's folder. You can remove the access in Chrome's site settings for the extension.
 - **Storage:** to keep the library, transcripts and settings on your computer.
 - **Page scripts on Google Meet pages only:** when you share a screen or a tab in the call, a small script notices the share and passes its sound to the recorder inside your browser, and only while a recording is running. It does not read the page's text, forms, accounts or messages, and it sends nothing over the network.

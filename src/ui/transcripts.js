@@ -8,6 +8,7 @@ import { canUseGpu } from "../transcription/gpuSupport.js";
 import { isModelCached } from "../transcription/transformersCache.js";
 import { el, setText } from "./dom.js";
 import { confirmDelete } from "./dialog.js";
+import { icon } from "./icons.js";
 import { askToTranscribe, languageName, requireFolder, showUnsupported } from "./prompts.js";
 
 /** Saves text as a file by the usual download link. It goes to the Downloads folder. */
@@ -23,6 +24,13 @@ function downloadText(name, text, type) {
 function eta(ms) {
   return ms === null || ms === undefined ? "" : ms < 60_000 ? "Less than a minute left." : `About ${Math.ceil(ms / 60_000)} min left.`;
 }
+
+const factsOf = (t) =>
+  [
+    new Date(t.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }),
+    formatDuration(t.durationSec * 1000),
+    t.language && t.language !== "auto" ? languageName(t.language) : null,
+  ].filter(Boolean);
 
 /**
  * @param {object} deps
@@ -42,20 +50,23 @@ export function createTranscriptsView({ container, transcription, findRecord, la
     const transcripts = (await transcription.repository.all()).sort((a, b) => b.createdAt - a.createdAt);
     const cards = transcripts.map((t) =>
       el("article", { class: "card rec-item" }, [
-        el("div", { class: "title clip", text: t.title }),
-        el("div", { class: "meta" }, [
-          el("span", { text: new Date(t.createdAt).toLocaleString() }),
-          el("span", { text: formatDuration(t.durationSec * 1000) }),
-          el("span", { text: `${t.segments.length} lines` }),
-          t.language && t.language !== "auto" ? el("span", { text: languageName(t.language) }) : null,
-        ]),
-        el("div", { class: "row" }, [
-          el("button", { class: "btn small primary", text: "Open", on: { click: () => showViewer(t) } }),
-          el("button", {
-            class: "btn small danger",
-            text: "Delete",
-            on: { click: () => void askToDelete(t).catch(onError) },
-          }),
+        el("h2", { class: "title clip", text: t.title, attrs: { title: t.title } }),
+        el(
+          "div",
+          { class: "meta dots" },
+          factsOf(t).map((text) => el("span", { text })),
+        ),
+        el("div", { class: "row spread" }, [
+          el("button", { class: "btn small", on: { click: () => showViewer(t) } }, [icon("text"), el("span", { text: "Open" })]),
+          el(
+            "button",
+            {
+              class: "btn small icon-only quiet danger",
+              attrs: { "aria-label": "Delete transcript", title: "Delete transcript" },
+              on: { click: () => void askToDelete(t).catch(onError) },
+            },
+            [icon("trash")],
+          ),
         ]),
       ]),
     );
@@ -68,8 +79,8 @@ export function createTranscriptsView({ container, transcription, findRecord, la
     const yes = await confirmDelete({
       title: "Delete this transcript?",
       what: t.title,
-      details: `${new Date(t.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · ${formatDuration(t.durationSec * 1000)}`,
-      text: "It is removed from the library. The recording is not touched, and neither are the text files saved next to it.",
+      details: factsOf(t).join(" · "),
+      text: "It is removed from this page. The recording is not touched, and neither are the text files saved next to it.",
       confirm: "Delete transcript",
       keep: "Keep it",
     });
@@ -121,7 +132,7 @@ export function createTranscriptsView({ container, transcription, findRecord, la
           on: {
             click: () =>
               void findRecord(t.recordId).then((r) =>
-                r ? startFor(r) : onError(new Error("That recording is no longer in the library.")),
+                r ? startFor(r) : onError(new Error("That recording is no longer in your list.")),
               ),
           },
         }),

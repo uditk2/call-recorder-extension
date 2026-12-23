@@ -2,32 +2,30 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Call Recorder library</title>
+<title>My recordings - Call Recorder</title>
 <link rel="stylesheet" href="styles.css">
 <body>
   <main class="page">
-    <div class="bar">
-      <a class="brand" href="library.html"><img src="icons/icon-48.png" alt="">Call Recorder</a>
-      <a class="quiet-link" href="setup.html">Settings</a>
-    </div>
+    <a class="brand" href="library.html"><img src="icons/icon-48.png" alt="">Call Recorder</a>
+    <nav class="tabs" aria-label="Pages">
+      <a class="tab" id="tab-recordings" href="#recordings" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16v11H4z"/><path d="m10.5 9.5 4 2.5-4 2.5z"/></svg>My recordings</a>
+      <a class="tab" id="tab-transcripts" href="#transcripts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14"/><path d="M5 11h14"/><path d="M5 16h9"/></svg>Transcripts</a>
+      <a class="tab" id="tab-settings" href="setup.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9"/><path d="M17 7h3"/><path d="M4 17h3"/><path d="M11 17h9"/><path d="M15 5v4"/><path d="M9 15v4"/></svg>Settings</a>
+    </nav>
     <div class="stack">
-      <h1>Your recordings</h1>
+      <h1 id="heading">My recordings</h1>
       <p class="lead">Saved on this computer. Nothing is uploaded.</p>
     </div>
     <div class="row language-row" id="language" hidden>
       <span class="muted">Meeting language</span>
       <div id="language-picker"></div>
     </div>
-    <div class="tabs" role="tablist">
-      <button class="tab" role="tab" id="tab-recordings" aria-selected="true">Recordings</button>
-      <button class="tab" role="tab" id="tab-transcripts" aria-selected="false">Transcripts</button>
-    </div>
     <p class="notice err" id="error" hidden></p>
-    <div id="pane-recordings" role="tabpanel">
+    <div id="pane-recordings">
       <section class="stack" id="list" aria-live="polite"></section>
       <p class="empty card" id="empty" hidden>No recordings yet. Open a call tab, click the extension icon and press Start.</p>
     </div>
-    <div id="pane-transcripts" role="tabpanel" class="stack" hidden></div>
+    <div id="pane-transcripts" class="stack" hidden></div>
   </main>
   <script src="library.js"></script>
 </body>

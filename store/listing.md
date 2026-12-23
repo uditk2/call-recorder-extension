@@ -34,8 +34,8 @@ What you get
 • Small files: video is capped at 720p and 15 frames per second, the encoder is chosen to be light on your processor, and speech gets enough bits to stay clear.
 • Live level meters show that your voice and the call are being heard, and a warning appears if a recording came out silent.
 • Recording keeps going when you close the popup, and a long call never fills your memory, because the file is written to disk as it records.
-• A library page lists your recordings with the time, length, size and the tab title, so you can find the meeting later.
-• If the browser closes in the middle of a call, the recording is kept and you can save it from the library.
+• The My recordings page lists your recordings with the time, length, size and the tab title, so you can find the meeting later.
+• If the browser closes in the middle of a call, the recording is kept and you can save it from My recordings.
 
 Works with web calls in Chrome
 • Screen and tab sharing: when you share a screen or a tab in the call on Google Meet, the sound of what you share is recorded too, while you share it.

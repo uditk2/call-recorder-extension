@@ -23,7 +23,7 @@ recording (for example "Google Meet"). It is granted only for that tab, only aft
 ## downloads
 
 Saves the finished recording to the Downloads folder (in a "Call Recordings" subfolder), and lets the user show a saved
-recording in its folder or delete the file from the library page.
+recording in its folder or delete the file from the My recordings page.
 
 ## storage
 
@@ -61,6 +61,6 @@ How to test, no account needed:
 2. Click the extension icon. The setup page opens on first install: press **Allow microphone**.
 3. Click the icon again on the video tab. Because it is not a known call site, tick the box that says you have told everyone.
 4. Press **Start recording**, wait a few seconds, then press **Stop and save**.
-5. The file appears in Downloads/Call Recordings. The extension's **Library** page lists it.
+5. The file appears in Downloads/Call Recordings. The **My recordings** page, opened from the popup, lists it.
 
 On Google Meet, the same steps work, and if you share a tab with sound in the call while recording, that sound is added to the file.

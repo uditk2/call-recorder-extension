@@ -191,7 +191,7 @@ try {
     check("the folder holds the video, its sound, the text and the subtitles", saved === "call-a-audio.m4a,call-a.mp4,call-a.srt,transcript.txt", saved);
     check("the language row is shown", await page.locator("#language").isVisible());
     const before = modelRequests;
-    await page.getByRole("tab", { name: "Recordings" }).click();
+    await page.getByRole("link", { name: "My recordings" }).click();
     await page.evaluate(() => { navigator.canShare = () => true; });
     await press("MP4 call", "Share");
     await dialog().getByText(/Audio \(/).waitFor({ timeout: 30_000 });
@@ -204,9 +204,17 @@ try {
     await page.getByRole("button", { name: "Copy text" }).waitFor({ timeout: 120_000 });
     check("the second time it starts at once and downloads nothing", modelRequests === before && (await page.locator("dialog").count()) === 0);
   }
+  // ---- moving between the pages ----
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+  check("settings has a tab back to the recordings", (await page.getByRole("link", { name: "My recordings", exact: true }).count()) === 1);
+  await page.getByRole("link", { name: "Transcripts" }).click();
+  await page.getByRole("heading", { name: "Transcripts", level: 1 }).waitFor();
+  check("and one to the transcripts", await page.locator("#pane-transcripts").isVisible());
+
   // ---- deleting asks first ----
   const ids = () => page.evaluate(async () => (await chrome.storage.local.get("recordings")).recordings.map((r) => r.id).sort().join(","));
-  await page.getByRole("tab", { name: "Recordings" }).click();
+  await page.getByRole("link", { name: "My recordings" }).click();
   await press("WebM call", "Delete recording");
   await page.getByRole("heading", { name: "Delete this recording?" }).waitFor();
   check("deleting asks first and names the recording", /WebM call/.test(await dialog().innerText()));

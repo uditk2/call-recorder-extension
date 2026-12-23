@@ -28,7 +28,7 @@ Add under "What you get":
 
 ## Reviewer notes, added
 
-Transcribe: record a short call or tab first, then open the library page from the extension popup and press Transcribe on the recording. The first time, Chrome asks to allow the "Call Recordings" folder in Downloads (pick that folder), and the speech model downloads once from huggingface.co. The model runs in the page. No audio or text is sent anywhere.
+Transcribe: record a short call or tab first, then open My recordings from the extension popup and press Transcribe on the recording. The first time, Chrome asks to allow the "Call Recordings" folder in Downloads (pick that folder), and the speech model downloads once from huggingface.co. The model runs in the page. No audio or text is sent anywhere.
 
 ## Before release
 

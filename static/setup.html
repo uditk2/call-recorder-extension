@@ -2,11 +2,16 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Call Recorder settings</title>
+<title>Settings - Call Recorder</title>
 <link rel="stylesheet" href="styles.css">
 <body>
   <main class="page">
     <a class="brand" href="library.html"><img src="icons/icon-48.png" alt="">Call Recorder</a>
+    <nav class="tabs" aria-label="Pages">
+      <a class="tab" id="tab-recordings" href="library.html#recordings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16v11H4z"/><path d="m10.5 9.5 4 2.5-4 2.5z"/></svg>My recordings</a>
+      <a class="tab" id="tab-transcripts" href="library.html#transcripts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14"/><path d="M5 11h14"/><path d="M5 16h9"/></svg>Transcripts</a>
+      <a class="tab" id="tab-settings" href="setup.html" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9"/><path d="M17 7h3"/><path d="M4 17h3"/><path d="M11 17h9"/><path d="M15 5v4"/><path d="M9 15v4"/></svg>Settings</a>
+    </nav>
     <div class="stack">
       <h1>Settings</h1>
       <p class="lead">Recordings stay on this computer. Nothing is uploaded, and there is no account. You can change any of this later.</p>
@@ -49,7 +54,7 @@
       <p class="notice err" id="transcripts-error" hidden></p>
     </section>
 
-    <a class="quiet-link" href="library.html">Open the recordings library</a>
+    <div class="row"><a class="btn" href="library.html">Go to my recordings</a></div>
   </main>
   <script src="setup.js"></script>
 </body>

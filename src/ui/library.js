@@ -52,15 +52,21 @@ const view = createTranscriptsView({
   onRunning: () => selectTab("transcripts"),
   onChanged: () => void load(),
 });
+const PAGES = { recordings: "My recordings", transcripts: "Transcripts" };
+/** The address keeps the tab (library.html#transcripts), so a reload stays on it and the settings page can link to it. */
 function selectTab(name) {
-  for (const id of ["recordings", "transcripts"]) {
-    byId(`tab-${id}`).setAttribute("aria-selected", String(id === name));
+  for (const id of Object.keys(PAGES)) {
+    if (id === name) byId(`tab-${id}`).setAttribute("aria-current", "page");
+    else byId(`tab-${id}`).removeAttribute("aria-current");
     show(byId(`pane-${id}`), id === name);
   }
+  setText(byId("heading"), PAGES[name]);
+  document.title = `${PAGES[name]} - Call Recorder`;
+  if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
   if (name === "transcripts" && !view.isRunning()) void view.showList();
 }
-byId("tab-recordings").addEventListener("click", () => selectTab("recordings"));
-byId("tab-transcripts").addEventListener("click", () => selectTab("transcripts"));
+const tabInAddress = () => (location.hash === "#transcripts" ? "transcripts" : "recordings");
+window.addEventListener("hashchange", () => selectTab(tabInAddress()));
 const STATUS = {
   recording: { label: "Recording", kind: "warn" },
   saving: { label: "Saving", kind: "warn" },
@@ -197,5 +203,6 @@ async function load() {
   }
 }
 setText(byId("empty"), "No recordings yet. Open a call tab, click the extension icon and press Start.");
+selectTab(tabInAddress());
 void load();
 void showLanguage();
