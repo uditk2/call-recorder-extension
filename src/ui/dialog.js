@@ -24,6 +24,35 @@ export function openDialog({ title, body, actions, onClose = () => {} }) {
   return { close: () => dialog.close() };
 }
 
-export function dialogButton(text, onClick, { primary = false } = {}) {
-  return el("button", { class: primary ? "btn primary" : "btn", text, on: { click: onClick } });
+/** @param {{ kind?: "primary" | "delete" }} [options] */
+export function dialogButton(text, onClick, { kind } = {}) {
+  return el("button", { class: `btn ${kind ?? ""}`.trim(), text, on: { click: onClick } });
+}
+
+/**
+ * Asks before something is lost. The keyboard starts on the safe answer, so a stray Return deletes nothing.
+ * @param {{ title: string; what?: string; details?: string; text: string; confirm: string; keep: string }} options what, details: the thing itself.
+ * @returns {Promise<boolean>}
+ */
+export function confirmDelete({ title, what, details, text, confirm, keep }) {
+  return new Promise((resolve) => {
+    let yes = false;
+    const safe = dialogButton(keep, () => close());
+    safe.autofocus = true;
+    const { close } = openDialog({
+      title,
+      body: [
+        what ? el("div", { class: "dialog-item" }, [el("div", { class: "title clip", text: what }), details ? el("div", { class: "muted", text: details }) : null]) : null,
+        el("p", { text }),
+      ],
+      actions: [
+        safe,
+        dialogButton(confirm, () => {
+          yes = true;
+          close();
+        }, { kind: "delete" }),
+      ],
+      onClose: () => resolve(yes),
+    });
+  });
 }

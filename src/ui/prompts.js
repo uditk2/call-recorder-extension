@@ -3,7 +3,8 @@ import { languageFor } from "../domain/transcription/language.js";
 import { modelForLanguage } from "../domain/transcription/models.js";
 import { isModelCached } from "../transcription/transformersCache.js";
 import { dialogButton, openDialog } from "./dialog.js";
-import { el, setText } from "./dom.js";
+import { el, setText, show } from "./dom.js";
+import { icon } from "./icons.js";
 import { createLanguagePicker } from "./languagePicker.js";
 
 /** Says why there will be no transcript here. */
@@ -18,7 +19,7 @@ export function showUnsupported({ failed = false } = {}) {
       }),
       el("p", { class: "muted", text: "Your recording is saved, and you can still save or share its audio." }),
     ],
-    actions: [dialogButton("OK", () => close(), { primary: true })],
+    actions: [dialogButton("OK", () => close(), { kind: "primary" })],
   });
 }
 
@@ -30,28 +31,37 @@ export function showUnsupported({ failed = false } = {}) {
 export function askToTranscribe(saved) {
   return new Promise((resolve) => {
     let answer = null;
-    const note = el("p", { attrs: { "aria-live": "polite" } });
+    const tip = el("p", { class: "faint", attrs: { "aria-live": "polite" } });
+    const download = el("strong");
+    const downloadText = el("span");
+    const fact = (name, children) => el("li", {}, [icon(name), el("div", {}, children)]);
     const start = dialogButton("Transcribe", () => {
       answer = picker.value();
       close();
-    }, { primary: true });
+    }, { kind: "primary" });
     const describe = async (code) => {
+      const advice = languageFor(code).tip;
+      setText(tip, advice ?? "");
+      show(tip, Boolean(advice));
       const model = modelForLanguage(code);
       const cached = await isModelCached(model.repo, model.dtype).catch(() => false);
       if (picker.value() !== code) return; // changed again while we looked
       setText(start, cached ? "Transcribe" : "Download and transcribe");
-      setText(
-        note,
-        cached
-          ? "The speech model is already on your computer. Your recording is turned into text here and is never uploaded."
-          : `To do this, we download a speech model to your computer: about ${Math.round(model.downloadMb / 10) * 10} MB, one time only. Your recording is then turned into text here. It is never uploaded.`,
-      );
+      setText(download, cached ? "The speech model is ready" : `Downloads a speech model, about ${Math.round(model.downloadMb / 10) * 10} MB`);
+      setText(downloadText, cached ? "It is already on this computer." : "One time only. It is kept on this computer.");
     };
     const picker = createLanguagePicker(saved, (code) => void describe(code));
     const { close } = openDialog({
       title: "Transcribe on this computer",
-      body: [el("p", { class: "muted", text: "What language are your meetings in?" }), picker.node, note],
-      actions: [start, dialogButton("Cancel", () => close())],
+      body: [
+        el("label", { class: "field" }, ["What language are your meetings in?", picker.node]),
+        tip,
+        el("ul", { class: "facts" }, [
+          fact("download", [download, downloadText]),
+          fact("shield", [el("strong", { text: "Your recording stays here" }), el("span", { text: "It is turned into text on this computer and never uploaded." })]),
+        ]),
+      ],
+      actions: [dialogButton("Cancel", () => close()), start],
       onClose: () => resolve(answer),
     });
     void describe(picker.value());
@@ -86,7 +96,7 @@ export async function requireFolder(access, record) {
           else reject(e);
         },
       );
-    }, { primary: true });
+    }, { kind: "primary" });
     const { close } = openDialog({
       title: "Allow access to your recordings",
       body: [
@@ -94,7 +104,7 @@ export async function requireFolder(access, record) {
         chosen ? null : el("p", { class: "muted", text: 'Next, pick the "Call Recordings" folder inside Downloads.' }),
         el("p", { class: "faint", text: "Everything stays on your computer." }),
       ],
-      actions: [allow, dialogButton("Cancel", () => close())],
+      actions: [dialogButton("Cancel", () => close()), allow],
       onClose: () => {
         if (!done) resolve(null);
       },

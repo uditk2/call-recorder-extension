@@ -36,7 +36,7 @@ export function openShareDialog({ title, audio, transcript, save, sharer = navig
   // Waits for the audio only when it is wanted.
   const pending = () => audioOption.box.checked && !audioFile;
   const canShare = () => Boolean(sharer.canShare?.({ files: chosen() }));
-  const send = dialogButton("Share", () => void press(), { primary: true });
+  const send = dialogButton("Share", () => void press(), { kind: "primary" });
   const refresh = () => {
     send.disabled = pending() || chosen().length === 0;
     if (send.disabled) return;
@@ -70,7 +70,7 @@ export function openShareDialog({ title, audio, transcript, save, sharer = navig
       error,
       how,
     ],
-    actions: [send, dialogButton("Close", () => close())],
+    actions: [dialogButton("Close", () => close()), send],
   });
   for (const o of [audioOption, textOption]) o?.box.addEventListener("change", refresh);
   refresh();

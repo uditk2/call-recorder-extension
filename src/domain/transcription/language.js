@@ -9,6 +9,7 @@
  * @typedef {object} CallLanguage
  * @property {string} code
  * @property {string} name
+ * @property {string} note Shown next to the name: the language's own name for itself, or what sets it apart.
  * @property {string} [modelId] The model for it, when it is not the general one.
  * @property {string} [whisperCode] What Whisper is told, when it is not the code itself.
  * @property {string} [tip] Shown under the picker when it is chosen.
@@ -16,24 +17,24 @@
 
 /** @type {CallLanguage[]} In alphabetical order. Languages the model writes poorly (Tamil, Kannada, Bengali ...) are left out. */
 export const LANGUAGES = [
-  { code: "ar", name: "Arabic" },
-  { code: "zh", name: "Chinese" },
-  { code: "nl", name: "Dutch" },
-  { code: "en", name: "English" },
-  { code: "fr", name: "French" },
-  { code: "de", name: "German" },
-  { code: "hi", name: "Hindi", tip: "Written in Hindi letters. If English is mixed in, choose Hinglish." },
+  { code: "ar", name: "Arabic", note: "العربية" },
+  { code: "zh", name: "Chinese", note: "中文" },
+  { code: "nl", name: "Dutch", note: "Nederlands" },
+  { code: "en", name: "English", note: "" },
+  { code: "fr", name: "French", note: "Français" },
+  { code: "de", name: "German", note: "Deutsch" },
+  { code: "hi", name: "Hindi", note: "हिन्दी", tip: "Written in Hindi letters. If English is mixed in, choose Hinglish." },
   // Its model was trained on Hinglish written in English letters, with the language set to English.
-  { code: "hinglish", name: "Hinglish", modelId: "hinglish", whisperCode: "en", tip: "Written in English letters." },
-  { code: "id", name: "Indonesian" },
-  { code: "it", name: "Italian" },
-  { code: "ja", name: "Japanese" },
-  { code: "ko", name: "Korean" },
-  { code: "pt", name: "Portuguese" },
-  { code: "ru", name: "Russian" },
-  { code: "es", name: "Spanish" },
-  { code: "tr", name: "Turkish" },
-  { code: "vi", name: "Vietnamese" },
+  { code: "hinglish", name: "Hinglish", note: "in English letters", modelId: "hinglish", whisperCode: "en" },
+  { code: "id", name: "Indonesian", note: "Bahasa Indonesia" },
+  { code: "it", name: "Italian", note: "Italiano" },
+  { code: "ja", name: "Japanese", note: "日本語" },
+  { code: "ko", name: "Korean", note: "한국어" },
+  { code: "pt", name: "Portuguese", note: "Português" },
+  { code: "ru", name: "Russian", note: "Русский" },
+  { code: "es", name: "Spanish", note: "Español" },
+  { code: "tr", name: "Turkish", note: "Türkçe" },
+  { code: "vi", name: "Vietnamese", note: "Tiếng Việt" },
 ];
 
 /** What the picker starts from. */

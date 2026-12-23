@@ -7,6 +7,7 @@ import { modelForLanguage } from "../domain/transcription/models.js";
 import { canUseGpu } from "../transcription/gpuSupport.js";
 import { isModelCached } from "../transcription/transformersCache.js";
 import { el, setText } from "./dom.js";
+import { confirmDelete } from "./dialog.js";
 import { askToTranscribe, languageName, requireFolder, showUnsupported } from "./prompts.js";
 
 /** Saves text as a file by the usual download link. It goes to the Downloads folder. */
@@ -31,9 +32,10 @@ function eta(ms) {
  * @param {{ read: () => Promise<string | null>, save: (code: string) => Promise<void> }} deps.language The saved choice, null until made.
  * @param {(error: unknown) => void} deps.onError
  * @param {() => void} deps.onClearError
+ * @param {() => void} deps.onChanged A transcript was made or deleted.
  * @param {() => void} deps.onRunning A transcript is starting, so the tab that shows it should be in front.
  */
-export function createTranscriptsView({ container, transcription, findRecord, language, onError, onClearError, onRunning }) {
+export function createTranscriptsView({ container, transcription, findRecord, language, onError, onClearError, onRunning, onChanged }) {
   let running = null; // { controller } while a transcript is being made
 
   async function showList() {
@@ -52,7 +54,7 @@ export function createTranscriptsView({ container, transcription, findRecord, la
           el("button", {
             class: "btn small danger",
             text: "Delete",
-            on: { click: () => void transcription.repository.remove(t.recordId).then(showList).catch(onError) },
+            on: { click: () => void askToDelete(t).catch(onError) },
           }),
         ]),
       ]),
@@ -60,6 +62,21 @@ export function createTranscriptsView({ container, transcription, findRecord, la
     container.replaceChildren(
       ...(cards.length ? cards : [el("p", { class: "empty card", text: "No transcripts yet. Press Transcribe on a recording." })]),
     );
+  }
+
+  async function askToDelete(t) {
+    const yes = await confirmDelete({
+      title: "Delete this transcript?",
+      what: t.title,
+      details: `${new Date(t.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · ${formatDuration(t.durationSec * 1000)}`,
+      text: "It is removed from the library. The recording is not touched, and neither are the text files saved next to it.",
+      confirm: "Delete transcript",
+      keep: "Keep it",
+    });
+    if (!yes) return;
+    await transcription.repository.remove(t.recordId);
+    onChanged();
+    await showList();
   }
 
   function showViewer(t) {
@@ -191,6 +208,7 @@ export function createTranscriptsView({ container, transcription, findRecord, la
           }
         },
       });
+      onChanged();
       showViewer(t);
     } catch (e) {
       if (e?.code === "model-failed") showUnsupported({ failed: true });
@@ -203,5 +221,5 @@ export function createTranscriptsView({ container, transcription, findRecord, la
     }
   }
 
-  return { showList, startFor, isRunning: () => running !== null };
+  return { showList, startFor, open: showViewer, isRunning: () => running !== null };
 }

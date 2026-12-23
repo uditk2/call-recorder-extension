@@ -170,7 +170,7 @@ try {
       execFileSync("curl", ["-sSfL", "-o", target, `https://huggingface.co/${REPO}/resolve/main/${f}`]);
     }
     await page.getByRole("heading", { name: "Transcribe on this computer" }).waitFor({ timeout: 15_000 });
-    await dialog().getByText(/about 560 MB, one time only/).waitFor();
+    await dialog().getByText(/about 560 MB/).waitFor();
     check("the download and its size are told before anything is fetched", modelRequests === 0);
     check("there is one language picker, starting on English", (await dialog().locator("select").count()) === 1 && (await dialog().locator("select").inputValue()) === "en");
     await dialog().locator("select").selectOption("hinglish");
@@ -197,10 +197,29 @@ try {
     await dialog().getByRole("button", { name: "Share", exact: true }).click();
     const both = (await page.evaluate(() => window.shared)).at(-1);
     check("with a transcript, both are shared", both.length === 2 && both[1][1] === "text/plain", JSON.stringify(both));
-    await press("MP4 call", "Transcribe");
+    await press("MP4 call", "Open transcript");
+    await page.getByRole("button", { name: "Transcribe again" }).click();
+    await page.locator("progress").waitFor();
     await page.getByRole("button", { name: "Copy text" }).waitFor({ timeout: 120_000 });
     check("the second time it starts at once and downloads nothing", modelRequests === before && (await page.locator("dialog").count()) === 0);
   }
+  // ---- deleting asks first ----
+  const ids = () => page.evaluate(async () => (await chrome.storage.local.get("recordings")).recordings.map((r) => r.id).sort().join(","));
+  await page.getByRole("tab", { name: "Recordings" }).click();
+  await press("WebM call", "Delete recording");
+  await page.getByRole("heading", { name: "Delete this recording?" }).waitFor();
+  check("deleting asks first and names the recording", /WebM call/.test(await dialog().innerText()));
+  await page.keyboard.press("Enter");
+  await dialog().waitFor({ state: "detached" });
+  check("a stray Return keeps the recording", (await ids()) === "call-a,call-b");
+  await press("WebM call", "Delete recording");
+  await page.keyboard.press("Escape");
+  await dialog().waitFor({ state: "detached" });
+  check("Escape keeps it too", (await ids()) === "call-a,call-b");
+  await press("WebM call", "Delete recording");
+  await dialog().getByRole("button", { name: "Delete recording" }).click();
+  await card("WebM call").waitFor({ state: "detached" });
+  check("saying yes deletes it, and only it", (await ids()) === "call-a");
   check("no errors in the page console", problems.length === 0, problems.slice(0, 3).join(" | "));
 } catch (e) {
   check("the test ran to the end", false, String(e).slice(0, 500));
