@@ -67,6 +67,8 @@ function selectTab(name) {
 }
 const tabInAddress = () => (location.hash === "#transcripts" ? "transcripts" : "recordings");
 window.addEventListener("hashchange", () => selectTab(tabInAddress()));
+// With a transcript open the address already says #transcripts, so pressing the tab again has to bring the list back itself.
+byId("tab-transcripts").addEventListener("click", () => selectTab("transcripts"));
 const STATUS = {
   recording: { label: "Recording", kind: "warn" },
   saving: { label: "Saving", kind: "warn" },

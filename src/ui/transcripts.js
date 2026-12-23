@@ -45,9 +45,12 @@ const factsOf = (t) =>
  */
 export function createTranscriptsView({ container, transcription, findRecord, language, onError, onClearError, onRunning, onChanged }) {
   let running = null; // { controller } while a transcript is being made
+  let shown = 0; // counts what was put on screen, so a list that loads late never covers a transcript opened meanwhile
 
   async function showList() {
+    const turn = ++shown;
     const transcripts = (await transcription.repository.all()).sort((a, b) => b.createdAt - a.createdAt);
+    if (turn !== shown) return;
     const cards = transcripts.map((t) =>
       el("article", { class: "card rec-item" }, [
         el("h2", { class: "title clip", text: t.title, attrs: { title: t.title } }),
@@ -91,6 +94,7 @@ export function createTranscriptsView({ container, transcription, findRecord, la
   }
 
   function showViewer(t) {
+    shown += 1;
     const copyButton = el("button", { class: "btn small", text: "Copy text" });
     copyButton.addEventListener("click", () => {
       void navigator.clipboard.writeText(toPlainText(t.segments)).then(() => {
@@ -175,6 +179,7 @@ export function createTranscriptsView({ container, transcription, findRecord, la
           class: "notice",
           text: "One time only: the speech model is being downloaded to your computer. It is kept, so later transcripts start straight away.",
         });
+    shown += 1;
     container.replaceChildren(
       el("section", { class: "card stack" }, [
         el("div", { class: "title clip", text: `Transcribe: ${record.title}` }),

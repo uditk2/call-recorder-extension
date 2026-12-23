@@ -213,6 +213,21 @@ try {
   await page.getByRole("heading", { name: "Transcripts", level: 1 }).waitFor();
   check("and one to the transcripts", await page.locator("#pane-transcripts").isVisible());
 
+  // ---- opening a transcript stays on it, and it can be made again ----
+  await page.evaluate(() => chrome.storage.local.set({ transcripts: [{ recordId: "call-a", title: "MP4 call", createdAt: Date.now(), durationSec: 16, language: "en", segments: [{ start: 0, end: 2, text: "Hello there" }] }] }));
+  await page.getByRole("link", { name: "My recordings" }).click();
+  await page.reload();
+  await press("MP4 call", "Open transcript");
+  await page.waitForTimeout(500);
+  check("Open transcript shows the transcript", await page.getByText("Hello there").isVisible());
+  check("with a way to make it again", await page.getByRole("button", { name: "Transcribe again" }).isVisible());
+  await page.getByRole("link", { name: "Transcripts" }).click();
+  await page.getByRole("button", { name: "Delete transcript" }).click({ timeout: 5000 });
+  await page.getByRole("heading", { name: "Delete this transcript?" }).waitFor();
+  await dialog().getByRole("button", { name: "Delete transcript" }).click();
+  await page.getByText("No transcripts yet").waitFor();
+  check("the tab brings the list back, and a transcript is deleted after asking", true);
+
   // ---- deleting asks first ----
   const ids = () => page.evaluate(async () => (await chrome.storage.local.get("recordings")).recordings.map((r) => r.id).sort().join(","));
   await page.getByRole("link", { name: "My recordings" }).click();
