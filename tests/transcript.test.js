@@ -74,7 +74,7 @@ describe("models", () => {
 describe("lines that are not speech", () => {
   const texts = (list) => placeSegments(list.map((text) => ({ start: 0, end: 1, text })), 0, 5).map((s) => s.text);
   it("drops one-word babble and nan, and keeps short real words", () => {
-    expect(texts(["ттттгттт", "nan", "Mmmmmmm"])).toEqual([]);
+    expect(texts(["ттттгттт", "nan", ".nan", "Mmmmmmm"])).toEqual([]);
     expect(texts(["haan", "banana", "Okay.", "no no no no"])).toEqual(["haan", "banana", "Okay.", "no no no no"]);
   });
 });

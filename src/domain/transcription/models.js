@@ -15,6 +15,7 @@ import { cleanLanguages, pairOf } from "./language.js";
  * @property {number} windowSec Longest stretch of speech sent in one go. Short
  *   stretches keep a sentence in the other language from being swallowed.
  * @property {[string, string]} [trainedOn] The two mixed languages it was trained on.
+ * @property {false} [timestamps] False when it cannot give times inside a window. Then a window is one line.
  */
 
 /** @type {TranscriptionModel[]} */
@@ -70,6 +71,8 @@ export const TRANSCRIPTION_MODELS = [
     multilingual: true,
     windowSec: 15,
     trainedOn: ["hi", "en"],
+    // It was trained without them. Asked for times it repeats itself and writes stray "nan" and Cyrillic letters.
+    timestamps: false,
   },
 ];
 

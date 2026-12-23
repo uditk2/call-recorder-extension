@@ -61,7 +61,7 @@ export function createTransformersEngine({ wasmPaths, remoteHost, threads }) {
       // A phrase may not repeat four words in a row for long: on a stretch it cannot make out, Whisper falls into "haan haan haan ..." and
       // keeps going for minutes.
       let shown = "";
-      const options = { return_timestamps: true, no_repeat_ngram_size: 4 };
+      const options = { return_timestamps: modelById(loadedId).timestamps !== false, no_repeat_ngram_size: 4 };
       // English-only models refuse a language or task.
       if (modelById(loadedId).multilingual) {
         options.task = "transcribe";

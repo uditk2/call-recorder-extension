@@ -21,7 +21,7 @@
  */
 
 /** Things Whisper writes when there is nothing to hear. They are not speech. */
-const NOISE_MARKERS = /^[\[(*♪\s]*(blank[_ ]audio|silence|music|noise|inaudible|no speech|nan)[\])*♪\s.]*$/i;
+const NOISE_MARKERS = /^[\[(*♪\s.]*(blank[_ ]audio|silence|music|noise|inaudible|no speech|nan)[\])*♪\s.]*$/i;
 
 /** A single "word" of six letters or more built from one or two letters ("ттттгттт") is what Whisper makes of a hum, not speech. */
 function isBabble(text) {
