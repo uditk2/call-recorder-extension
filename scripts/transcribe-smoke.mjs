@@ -101,8 +101,9 @@ try {
   await page.getByRole("button", { name: "Allow access" }).waitFor({ timeout: 15_000 });
   check("the folder request names the folder", /Downloads\/Call Recordings/.test(await dialog().innerText()));
   await page.getByRole("button", { name: "Cancel" }).click();
-  await dialog().waitFor({ state: "detached" });
-  check("cancelling leaves the library as it was", (await page.locator("dialog").count()) === 0 && !(await page.locator("#error").isVisible()));
+  await page.locator("dialog").waitFor({ state: "detached" });
+  const afterCancel = { dialogs: await page.locator("dialog").count(), error: (await page.locator("#error").isVisible()) ? await page.locator("#error").innerText() : "" };
+  check("cancelling leaves the page as it was", afterCancel.dialogs === 0 && !afterCancel.error, JSON.stringify(afterCancel));
   await page.evaluate(async (list) => {
     const root = await (await navigator.storage.getDirectory()).getDirectoryHandle("Call Recordings", { create: true });
     for (const [folder, r] of Object.entries(list)) {
@@ -145,7 +146,7 @@ try {
   await dialog().getByText(/Audio \(/).waitFor({ timeout: 30_000 });
   check("without a transcript only the audio is offered", (await dialog().locator("input[type=checkbox]").count()) === 1);
   await dialog().getByRole("button", { name: "Share", exact: true }).click();
-  await dialog().waitFor({ state: "detached" });
+  await page.locator("dialog").waitFor({ state: "detached" });
   const shared = await page.evaluate(() => window.shared);
   check("Share hands over the audio file", shared.length === 1 && shared[0].length === 1 && shared[0][0][0] === "call-a-audio.m4a" && shared[0][0][2] > 1000, JSON.stringify(shared));
   await page.evaluate(() => { navigator.canShare = () => false; });
@@ -219,11 +220,11 @@ try {
   await page.getByRole("heading", { name: "Delete this recording?" }).waitFor();
   check("deleting asks first and names the recording", /WebM call/.test(await dialog().innerText()));
   await page.keyboard.press("Enter");
-  await dialog().waitFor({ state: "detached" });
+  await page.locator("dialog").waitFor({ state: "detached" });
   check("a stray Return keeps the recording", (await ids()) === "call-a,call-b");
   await press("WebM call", "Delete recording");
   await page.keyboard.press("Escape");
-  await dialog().waitFor({ state: "detached" });
+  await page.locator("dialog").waitFor({ state: "detached" });
   check("Escape keeps it too", (await ids()) === "call-a,call-b");
   await press("WebM call", "Delete recording");
   await dialog().getByRole("button", { name: "Delete recording" }).click();
