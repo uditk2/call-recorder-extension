@@ -1,4 +1,4 @@
-// The Transcripts tab of the library: make a transcript of a recording, read it, copy it, save it as text or subtitles.
+// The transcript of one recording: make it, read it, copy it, save it as text or subtitles, delete it.
 // The only question is the language, asked once. The recording is found by itself, and the transcript is saved in its folder.
 import { messageOf } from "../domain/errors.js";
 import { formatClock, toPlainText, toSrt, transcriptFileName } from "../domain/transcription/transcript.js";
@@ -7,6 +7,7 @@ import { modelForLanguage } from "../domain/transcription/models.js";
 import { canUseGpu } from "../transcription/gpuSupport.js";
 import { isModelCached } from "../transcription/transformersCache.js";
 import { el, setText } from "./dom.js";
+import { BETA_NOTE, betaBadge } from "./beta.js";
 import { confirmDelete } from "./dialog.js";
 import { icon } from "./icons.js";
 import { askToTranscribe, languageName, requireFolder, showUnsupported } from "./prompts.js";
@@ -25,57 +26,28 @@ function eta(ms) {
   return ms === null || ms === undefined ? "" : ms < 60_000 ? "Less than a minute left." : `About ${Math.ceil(ms / 60_000)} min left.`;
 }
 
-const factsOf = (t) =>
-  [
-    new Date(t.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }),
-    formatDuration(t.durationSec * 1000),
-    t.language && t.language !== "auto" ? languageName(t.language) : null,
-  ].filter(Boolean);
+/** What is worth saying about a transcript under its title. */
+const factsOf = (t) => [formatDuration(t.durationSec * 1000), t.language && t.language !== "auto" ? languageName(t.language) : null].filter(Boolean);
 
 /**
  * @param {object} deps
  * @param {HTMLElement} deps.container
  * @param {ReturnType<typeof import("../transcription/createLibraryTranscription.js").createLibraryTranscription>} deps.transcription
- * @param {(id: string) => Promise<object | undefined>} deps.findRecord The recording as the library knows it: id, title, folder, file name, location.
+ * @param {(id: string) => object | undefined} deps.findRecord The recording as the page knows it: id, title, folder, file name, location.
  * @param {{ read: () => Promise<string | null>, save: (code: string) => Promise<void> }} deps.language The saved choice, null until made.
  * @param {(error: unknown) => void} deps.onError
  * @param {() => void} deps.onClearError
- * @param {() => void} deps.onChanged A transcript was made or deleted.
- * @param {() => void} deps.onRunning A transcript is starting, so the tab that shows it should be in front.
+ * @param {() => Promise<void>} deps.onChanged A transcript was made or deleted.
+ * @param {(recordId: string) => void} deps.onRunning A transcript is starting, so its page should be in front.
+ * @param {() => void} deps.onLeave There is nothing left to show here, so the list should be in front.
  */
-export function createTranscriptsView({ container, transcription, findRecord, language, onError, onClearError, onRunning, onChanged }) {
-  let running = null; // { controller } while a transcript is being made
-  let shown = 0; // counts what was put on screen, so a list that loads late never covers a transcript opened meanwhile
+export function createTranscriptView({ container, transcription, findRecord, language, onError, onClearError, onChanged, onRunning, onLeave }) {
+  let running = null; // { recordId, node } while a transcript is being made
+  let shownId = null; // whose transcript is on screen, so one that finishes in the background never covers another
 
-  async function showList() {
-    const turn = ++shown;
-    const transcripts = (await transcription.repository.all()).sort((a, b) => b.createdAt - a.createdAt);
-    if (turn !== shown) return;
-    const cards = transcripts.map((t) =>
-      el("article", { class: "card rec-item" }, [
-        el("h2", { class: "title clip", text: t.title, attrs: { title: t.title } }),
-        el(
-          "div",
-          { class: "meta dots" },
-          factsOf(t).map((text) => el("span", { text })),
-        ),
-        el("div", { class: "row spread" }, [
-          el("button", { class: "btn small", on: { click: () => showViewer(t) } }, [icon("text"), el("span", { text: "Open" })]),
-          el(
-            "button",
-            {
-              class: "btn small icon-only quiet danger",
-              attrs: { "aria-label": "Delete transcript", title: "Delete transcript" },
-              on: { click: () => void askToDelete(t).catch(onError) },
-            },
-            [icon("trash")],
-          ),
-        ]),
-      ]),
-    );
-    container.replaceChildren(
-      ...(cards.length ? cards : [el("p", { class: "empty card", text: "No transcripts yet. Press Transcribe on a recording." })]),
-    );
+  function put(recordId, ...nodes) {
+    shownId = recordId;
+    container.replaceChildren(...nodes.filter(Boolean));
   }
 
   async function askToDelete(t) {
@@ -83,18 +55,18 @@ export function createTranscriptsView({ container, transcription, findRecord, la
       title: "Delete this transcript?",
       what: t.title,
       details: factsOf(t).join(" · "),
-      text: "It is removed from this page. The recording is not touched, and neither are the text files saved next to it.",
+      text: "The recording is not touched, and neither are the text files saved next to it.",
       confirm: "Delete transcript",
       keep: "Keep it",
     });
     if (!yes) return;
     await transcription.repository.remove(t.recordId);
-    onChanged();
-    await showList();
+    await onChanged();
+    onLeave();
   }
 
-  function showViewer(t) {
-    shown += 1;
+  function open(t) {
+    const record = findRecord(t.recordId);
     const copyButton = el("button", { class: "btn small", text: "Copy text" });
     copyButton.addEventListener("click", () => {
       void navigator.clipboard.writeText(toPlainText(t.segments)).then(() => {
@@ -110,50 +82,59 @@ export function createTranscriptsView({ container, transcription, findRecord, la
       : t.filesError
         ? el("p", { class: "notice warn", text: t.filesError })
         : null;
-    container.replaceChildren(
-      el("div", { class: "row spread" }, [
-        el("div", { class: "title clip", text: t.title }),
-        el("button", { class: "btn small", text: "Back", on: { click: () => void showList() } }),
+    put(
+      t.recordId,
+      el("div", { class: "stack tight" }, [
+        el("h1", { text: record?.title ?? t.title }),
+        el("div", { class: "meta dots" }, [el("span", {}, ["Transcript", betaBadge()]), ...factsOf(t).map((text) => el("span", { text }))]),
       ]),
-      el("div", { class: "row" }, [
-        copyButton,
-        el("button", {
-          class: "btn small",
-          text: "Save as text",
-          on: {
-            click: () =>
-              downloadText(transcriptFileName(`${t.title} transcript`, "txt"), toPlainText(t.segments, { timestamps: true }), "text/plain"),
+      el("div", { class: "row spread" }, [
+        el("div", { class: "row tight" }, [
+          copyButton,
+          el("button", {
+            class: "btn small",
+            text: "Save as text",
+            on: {
+              click: () =>
+                downloadText(transcriptFileName(`${t.title} transcript`, "txt"), toPlainText(t.segments, { timestamps: true }), "text/plain"),
+            },
+          }),
+          el("button", {
+            class: "btn small",
+            text: "Save as subtitles",
+            on: { click: () => downloadText(transcriptFileName(`${t.title} transcript`, "srt"), toSrt(t.segments), "text/plain") },
+          }),
+          // Without its recording there is nothing to listen to again.
+          record ? el("button", { class: "btn small", text: "Transcribe again", on: { click: () => void startFor(record, { ask: true }) } }) : null,
+        ]),
+        el(
+          "button",
+          {
+            class: "btn small icon-only quiet danger",
+            attrs: { "aria-label": "Delete transcript", title: "Delete transcript" },
+            on: { click: () => void askToDelete(t).catch(onError) },
           },
-        }),
-        el("button", {
-          class: "btn small",
-          text: "Save as subtitles",
-          on: { click: () => downloadText(transcriptFileName(`${t.title} transcript`, "srt"), toSrt(t.segments), "text/plain") },
-        }),
-        el("button", {
-          class: "btn small",
-          text: "Transcribe again",
-          on: {
-            click: () =>
-              void findRecord(t.recordId).then((r) =>
-                r ? startFor(r) : onError(new Error("That recording is no longer in your list.")),
-              ),
-          },
-        }),
+          [icon("trash")],
+        ),
       ]),
       where,
       el("section", { class: "card transcript-text" }, body),
+      el("p", { class: "faint", text: BETA_NOTE }),
     );
   }
 
-  /** Starts at once when nothing is missing. Otherwise asks first: for the language and the download, then for the folder. */
-  async function startFor(record) {
+  /**
+   * Starts at once when nothing is missing. Otherwise asks first: for the language and the download, then for the folder.
+   * @param {{ ask?: boolean }} [options] ask: ask for the language anyway. A second try is mostly about having picked the wrong one.
+   */
+  async function startFor(record, { ask = false } = {}) {
     onClearError();
     try {
+      if (running) throw new Error("Another recording is being transcribed. Wait for it to finish, or stop it first.");
       if (!(await canUseGpu())) return showUnsupported();
       let spoken = await language.read();
       const model = modelForLanguage(spoken ?? undefined);
-      if (!spoken || !(await isModelCached(model.repo, model.dtype).catch(() => false))) {
+      if (ask || !spoken || !(await isModelCached(model.repo, model.dtype).catch(() => false))) {
         spoken = await askToTranscribe(spoken);
         if (!spoken) return;
         await language.save(spoken);
@@ -166,7 +147,6 @@ export function createTranscriptsView({ container, transcription, findRecord, la
   }
 
   async function run(record, root, spoken) {
-    onRunning();
     const model = modelForLanguage(spoken);
     const cached = await isModelCached(model.repo, model.dtype).catch(() => false);
     const progress = el("progress", { attrs: { max: "1", value: "0" } });
@@ -179,10 +159,10 @@ export function createTranscriptsView({ container, transcription, findRecord, la
           class: "notice",
           text: "One time only: the speech model is being downloaded to your computer. It is kept, so later transcripts start straight away.",
         });
-    shown += 1;
-    container.replaceChildren(
+    const node = el("div", { class: "stack" }, [
+      el("h1", { text: record.title }),
       el("section", { class: "card stack" }, [
-        el("div", { class: "title clip", text: `Transcribe: ${record.title}` }),
+        el("h2", {}, ["Transcribing", betaBadge()]),
         note,
         el("p", { class: "muted", text: `Language: ${languageName(spoken)}` }),
         el("p", { class: "faint", text: "Keep this tab open until it finishes. A long call can take a while." }),
@@ -191,15 +171,24 @@ export function createTranscriptsView({ container, transcription, findRecord, la
         el("div", { class: "row" }, [stopButton]),
         live,
       ]),
-    );
+    ]);
     const controller = new AbortController();
-    running = { controller };
+    running = { recordId: record.id, node };
+    put(record.id, node);
+    onRunning(record.id);
     window.onbeforeunload = () => true;
     stopButton.addEventListener("click", () => {
       controller.abort();
       stopButton.disabled = true;
       setText(status, "Stopping after this part...");
     });
+    /** The model is put away first, so the next transcript cannot start while it is still going. */
+    const finish = async () => {
+      await transcription.engine.dispose().catch((e) => console.warn(messageOf(e)));
+      running = null;
+      window.onbeforeunload = null;
+      await onChanged();
+    };
     try {
       const file = await transcription.access.readFile(root, record);
       const t = await transcription.service.run({
@@ -224,18 +213,22 @@ export function createTranscriptsView({ container, transcription, findRecord, la
           }
         },
       });
-      onChanged();
-      showViewer(t);
+      await finish();
+      if (shownId === record.id) open(t);
     } catch (e) {
+      await finish();
+      if (shownId === record.id) onLeave();
       if (e?.code === "model-failed") showUnsupported({ failed: true });
       else if (e?.code !== "cancelled") onError(e);
-      void showList();
-    } finally {
-      running = null;
-      window.onbeforeunload = null;
-      await transcription.engine.dispose().catch((e) => console.warn(messageOf(e)));
     }
   }
 
-  return { showList, startFor, open: showViewer, isRunning: () => running !== null };
+  return {
+    startFor,
+    open,
+    runningId: () => running?.recordId ?? null,
+    showRunning: () => put(running.recordId, running.node),
+    /** The page moved away from here. */
+    left: () => void (shownId = null),
+  };
 }

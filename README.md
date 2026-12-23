@@ -2,7 +2,7 @@
 
 # Call Recorder for Google Meet
 
-Call Recorder for Google Meet is a free, open source Chrome extension that records Google Meet and any other web call in a browser tab, to a file on your own computer. It captures the call, your microphone and the sound of a screen or tab you share. No server, no account, nothing uploaded.
+Call Recorder for Google Meet is a free, open source Chrome extension that records Google Meet and any other web call in a browser tab, to a file on your own computer. It captures the call, your microphone and the sound of a screen or tab you share. It can also make a transcript of a recording on your computer (in beta, from version 0.2). No server, no account, nothing uploaded.
 
 - Clear voice, with noise reduction that runs on your computer.
 - Small files, and long calls never fill your memory.
@@ -13,13 +13,14 @@ Call Recorder for Google Meet is a free, open source Chrome extension that recor
 - Records the call tab (the other people's voices and video) and your microphone as one MP4 or WebM file.
 - Adds the sound of a screen or tab you share in the call, while it is shared (Google Meet).
 - Cleans your voice with noise reduction that runs on your computer.
-- Makes a transcript of a recording on your computer. The speech model is downloaded once.
+- Makes a transcript of a recording on your computer, with timestamps (beta). Copy it, or save it as text or subtitles.
+- Saves the audio of a recording as its own file, without re-encoding it, and shares the audio or transcript through your computer's share window.
 - Saves to `Downloads/Call Recordings`, or to a folder you choose, and lists your recordings on a My recordings page.
 - Asks you to confirm that you told everyone on the call before it starts.
 
 ## Install
 
-**From the Chrome Web Store:** coming soon.
+**From the Chrome Web Store:** [Call Recorder for Google Meet](https://chromewebstore.google.com/detail/bgjkpcdmfinihofnnonidldjlgdcnhei)
 
 **From source:**
 
@@ -48,7 +49,13 @@ npm run store:assets  # screenshots, promo tile and privacy-policy.html in store
 
 **Can I record a Google Meet call in Chrome?** Yes. Open the call tab, click the extension, confirm you told everyone, and press Start. On Meet, the sound of a screen or tab you share is recorded too, while it is shared.
 
-**Does it upload my recordings?** No. There is no server. Files go to `Downloads/Call Recordings`, or to a folder you choose.
+**How do I get a transcript?** Open My recordings and press Transcribe on a recording. Pick the language, and the transcript opens from that recording. The text and subtitle files are also saved in its folder. This is in beta, so expect mistakes.
+
+**Which languages can it transcribe?** Arabic, Chinese, Dutch, English, French, German, Hindi, Hinglish, Indonesian, Italian, Japanese, Korean, Portuguese, Russian, Spanish, Turkish and Vietnamese. You pick one for each transcript.
+
+**What do transcripts need?** A graphics chip that Chrome can use (WebGPU), and a speech model that is downloaded once from huggingface.co: about 560 MB, or about 600 MB for Hinglish, which has its own model. On other computers, recording, Save audio and Share still work.
+
+**Does it upload my recordings?** No. There is no server. Transcripts are made on your computer too. Files go to `Downloads/Call Recordings`, or to a folder you choose.
 
 **Does it work for Zoom, Teams or Slack calls?** Yes, the web versions in a Chrome tab. Desktop apps are not recorded. The sound of a shared screen is added on Google Meet for now.
 

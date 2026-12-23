@@ -9,7 +9,6 @@
     <a class="brand" href="library.html"><img src="icons/icon-48.png" alt="">Call Recorder</a>
     <nav class="tabs" aria-label="Pages">
       <a class="tab" id="tab-recordings" href="library.html#recordings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16v11H4z"/><path d="m10.5 9.5 4 2.5-4 2.5z"/></svg>My recordings</a>
-      <a class="tab" id="tab-transcripts" href="library.html#transcripts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14"/><path d="M5 11h14"/><path d="M5 16h9"/></svg>Transcripts</a>
       <a class="tab" id="tab-settings" href="setup.html" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9"/><path d="M17 7h3"/><path d="M4 17h3"/><path d="M11 17h9"/><path d="M15 5v4"/><path d="M9 15v4"/></svg>Settings</a>
     </nav>
     <div class="stack">
@@ -44,8 +43,8 @@
     </section>
 
     <section class="card stack">
-      <div class="row"><span class="step-no">3</span><h2>Transcripts (optional)</h2></div>
-      <p class="muted">Turn the text of a call into a transcript, made on this computer. Chrome only lets an extension read files in a folder you allow, so this allows reading recordings in <strong id="transcript-folder"></strong>.</p>
+      <div class="row"><span class="step-no">3</span><h2>Transcripts (optional)<span class="beta">Beta</span></h2></div>
+      <p class="muted">Turn the sound of a call into text, made on this computer. Chrome only lets an extension read files in a folder you allow, so this allows reading recordings in <strong id="transcript-folder"></strong>.</p>
       <div class="row">
         <button class="btn" id="allow-transcripts">Allow reading recordings</button>
         <span class="chip" id="transcripts-status"></span>

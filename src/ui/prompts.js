@@ -2,6 +2,7 @@
 import { languageFor } from "../domain/transcription/language.js";
 import { modelForLanguage } from "../domain/transcription/models.js";
 import { isModelCached } from "../transcription/transformersCache.js";
+import { BETA_NOTE, betaBadge } from "./beta.js";
 import { dialogButton, openDialog } from "./dialog.js";
 import { el, setText, show } from "./dom.js";
 import { icon } from "./icons.js";
@@ -53,6 +54,7 @@ export function askToTranscribe(saved) {
     const picker = createLanguagePicker(saved, (code) => void describe(code));
     const { close } = openDialog({
       title: "Transcribe on this computer",
+      badge: betaBadge(),
       body: [
         el("label", { class: "field" }, ["What language are your meetings in?", picker.node]),
         tip,
@@ -60,6 +62,7 @@ export function askToTranscribe(saved) {
           fact("download", [download, downloadText]),
           fact("shield", [el("strong", { text: "Your recording stays here" }), el("span", { text: "It is turned into text on this computer and never uploaded." })]),
         ]),
+        el("p", { class: "faint", text: BETA_NOTE }),
       ],
       actions: [dialogButton("Cancel", () => close()), start],
       onClose: () => resolve(answer),

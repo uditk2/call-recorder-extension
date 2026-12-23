@@ -4,13 +4,13 @@ let count = 0;
 
 /**
  * A pop-up over the page.
- * @param {{ title: string; body: (Node | null)[]; actions: HTMLButtonElement[]; onClose?: () => void }} options onClose runs however it closes.
+ * @param {{ title: string; badge?: Node; body: (Node | null)[]; actions: HTMLButtonElement[]; onClose?: () => void }} options onClose runs however it closes.
  * @returns {{ close: () => void }}
  */
-export function openDialog({ title, body, actions, onClose = () => {} }) {
+export function openDialog({ title, badge, body, actions, onClose = () => {} }) {
   const id = `dialog-title-${++count}`;
   const dialog = el("dialog", { class: "dialog", attrs: { "aria-labelledby": id } }, [
-    el("h2", { class: "dialog-title", text: title, attrs: { id } }),
+    el("h2", { class: "dialog-title", attrs: { id } }, [el("span", { text: title }), badge ?? null]),
     ...body,
     el("div", { class: "row dialog-actions" }, actions),
   ]);

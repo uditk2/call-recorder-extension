@@ -3,7 +3,7 @@
 Paste these into the Chrome Web Store dashboard, under **Privacy practices**. Each heading matches a permission in
 `manifest.json`, and `npm run validate` fails if one is missing.
 
-**Single purpose:** Record the tab you choose, plus your microphone and any screen or tab you share in the call, into a video file saved on your own computer.
+**Single purpose:** Record the tab you choose, plus your microphone and any screen or tab you share in the call, into a video file saved on your own computer. The extension can also turn that recording into text, or take its sound out, on the same computer.
 
 ## tabCapture
 
@@ -23,18 +23,20 @@ recording (for example "Google Meet"). It is granted only for that tab, only aft
 ## downloads
 
 Saves the finished recording to the Downloads folder (in a "Call Recordings" subfolder), and lets the user show a saved
-recording in its folder or delete the file from the My recordings page.
+recording in its folder or delete the file from the My recordings page. This permission is not used to read files. To
+transcribe a recording or take its sound out, the extension asks for the "Call Recordings" folder in Chrome's own folder prompt.
 
 ## storage
 
-Keeps the library of recordings (time, length, size, site, tab title, where the file went) and the user's settings, in
-Chrome's local extension storage on the user's computer. Nothing is synced or sent anywhere.
+Keeps the list of recordings (time, length, size, site, tab title, where the file went), their transcripts and the user's
+settings (including the chosen language), in Chrome's local extension storage on the user's computer. Nothing is synced or sent anywhere.
 
 ## Content security policy: wasm-unsafe-eval
 
 The manifest allows `'wasm-unsafe-eval'` for extension pages. It is needed to run the noise reduction model (RNNoise, compiled
-to WebAssembly) inside the audio worklet. It only lets the extension's own bundled WebAssembly files run. It does not allow
-`eval` or any remote code. Without it the noise reduction cannot start.
+to WebAssembly) inside the audio worklet, and the speech model runtime (ONNX Runtime, compiled to WebAssembly) on
+the My recordings page when the user presses Transcribe. It only lets the extension's own bundled WebAssembly files run. It does not allow
+`eval` or any remote code. Without it neither can start.
 
 ## Host access: page scripts on Google Meet (host permission justification)
 
@@ -42,13 +44,13 @@ Two small content scripts run only on `https://meet.google.com/*` (Google Meet),
 
 ## Remote code
 
-No. All code, WebAssembly and fonts are inside the package. The only network request is the one-time download of a speech model (data, not code) from huggingface.co, after the user presses "Download and transcribe".
+No. All code, WebAssembly and fonts are inside the package. The only thing fetched from the network is a speech model (data, not code) from huggingface.co, after the user presses "Download and transcribe". It is about 560 MB, or about 600 MB for Hinglish, which has its own model. Each model is downloaded once and kept in the browser's storage. No audio or text is sent.
 
 ## Data usage (dashboard checkboxes)
 
 | Question | Answer |
 |---|---|
-| Collects personally identifiable information, health, financial, authentication data, personal communications, location, web history, user activity, website content | **Website content and personal communications are handled on the device only** (call audio and video are recorded to a local file at the user's request). Nothing is transmitted. Declare accordingly and state this in the privacy policy. |
+| Collects personally identifiable information, health, financial, authentication data, personal communications, location, web history, user activity, website content | **Website content and personal communications are handled on the device only** (call audio and video are recorded to a local file, and turned into text on the same computer, at the user's request). Nothing is transmitted. Declare accordingly and state this in the privacy policy. |
 | Sold to third parties | No |
 | Used or transferred for purposes unrelated to the single purpose | No |
 | Used or transferred to determine creditworthiness or for lending | No |
@@ -62,5 +64,15 @@ How to test, no account needed:
 3. Click the icon again on the video tab. Because it is not a known call site, tick the box that says you have told everyone.
 4. Press **Start recording**, wait a few seconds, then press **Stop and save**.
 5. The file appears in Downloads/Call Recordings. The **My recordings** page, opened from the popup, lists it.
+
+How to test transcripts (beta). This needs a graphics chip that Chrome can use through WebGPU. Without one, a message says so and nothing is downloaded.
+
+1. Record a short tab with clear speech, as above, and open **My recordings** from the popup.
+2. Press **Transcribe** on the recording, pick the language and press **Download and transcribe**.
+3. If asked, press **Allow access**, and pick the "Call Recordings" folder inside Downloads in Chrome's folder prompt.
+4. The speech model downloads once (about 560 MB, or about 600 MB for Hinglish). Keep the page open. The transcript then opens on its own page.
+5. The text and subtitle files are saved in the recording's folder.
+
+**Save audio** and **Share** are on the same recording and do not need a graphics chip or the speech model.
 
 On Google Meet, the same steps work, and if you share a tab with sound in the call while recording, that sound is added to the file.

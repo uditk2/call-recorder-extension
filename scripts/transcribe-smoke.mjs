@@ -162,7 +162,7 @@ try {
     await page.getByRole("heading", { name: "Transcripts won't work on this computer" }).waitFor({ timeout: 15_000 });
     check("a computer without a graphics chip is told so, before any question or download", modelRequests === 0 && (await dialog().locator("select").count()) === 0);
     await page.getByRole("button", { name: "OK" }).click();
-    check("and stays on the recordings", await page.locator("#pane-recordings").isVisible());
+    check("and stays on the recordings", await page.locator("#page-list").isVisible());
   } else {
     for (const f of FILES) {
       const target = path.join(modelsDir, REPO, "resolve/main", f);
@@ -190,9 +190,10 @@ try {
       const names = []; for await (const n of dir.keys()) names.push(n); return names.sort().join(",");
     });
     check("the folder holds the video, its sound, the text and the subtitles", saved === "call-a-audio.m4a,call-a.mp4,call-a.srt,transcript.txt", saved);
-    check("the language row is shown", await page.locator("#language").isVisible());
     const before = modelRequests;
-    await page.getByRole("link", { name: "My recordings" }).click();
+    await page.getByRole("link", { name: "My recordings", exact: true }).click();
+    await card("MP4 call").waitFor();
+    check("the language row is shown", await page.locator("#language").isVisible());
     await page.evaluate(() => { navigator.canShare = () => true; });
     await press("MP4 call", "Share");
     await dialog().getByText(/Audio \(/).waitFor({ timeout: 30_000 });
@@ -201,39 +202,49 @@ try {
     check("with a transcript, both are shared", both.length === 2 && both[1][1] === "text/plain", JSON.stringify(both));
     await press("MP4 call", "Open transcript");
     await page.getByRole("button", { name: "Transcribe again" }).click();
+    await dialog().getByText("The speech model is ready").waitFor();
+    await dialog().getByRole("button", { name: "Transcribe", exact: true }).click();
     await page.locator("progress").waitFor();
     await page.getByRole("button", { name: "Copy text" }).waitFor({ timeout: 120_000 });
-    check("the second time it starts at once and downloads nothing", modelRequests === before && (await page.locator("dialog").count()) === 0);
+    check("a second time only asks for the language and downloads nothing", modelRequests === before && (await page.locator("dialog").count()) === 0);
   }
   // ---- moving between the pages ----
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
   check("settings has a tab back to the recordings", (await page.getByRole("link", { name: "My recordings", exact: true }).count()) === 1);
-  await page.getByRole("link", { name: "Transcripts" }).click();
-  await page.getByRole("heading", { name: "Transcripts", level: 1 }).waitFor();
-  check("and one to the transcripts", await page.locator("#pane-transcripts").isVisible());
 
-  // ---- opening a transcript stays on it, and it can be made again ----
-  await page.evaluate(() => chrome.storage.local.set({ transcripts: [{ recordId: "call-a", title: "MP4 call", createdAt: Date.now(), durationSec: 16, language: "en", segments: [{ start: 0, end: 2, text: "Hello there" }] }] }));
-  await page.getByRole("link", { name: "My recordings" }).click();
-  await page.reload();
+  // ---- a transcript belongs to its recording ----
+  const seed = (...ids) => page.evaluate((list) => chrome.storage.local.set({ transcripts: list.map((id) => ({ recordId: id, title: `Transcript of ${id}`, createdAt: Date.now(), durationSec: 16, language: "en", segments: [{ start: 0, end: 2, text: `Hello from ${id}` }] })) }), ids);
+  const transcriptIds = () => page.evaluate(async () => (await chrome.storage.local.get("transcripts")).transcripts.map((t) => t.recordId).sort().join(","));
+  await seed("call-a", "call-b", "long-gone");
+  await page.getByRole("link", { name: "My recordings", exact: true }).click();
+  check("there is no separate transcripts tab", (await page.getByRole("link", { name: "Transcripts" }).count()) === 0);
   await press("MP4 call", "Open transcript");
-  await page.waitForTimeout(500);
-  check("Open transcript shows the transcript", await page.getByText("Hello there").isVisible());
-  check("with a way to make it again", await page.getByRole("button", { name: "Transcribe again" }).isVisible());
-  await page.getByRole("link", { name: "Transcripts" }).click();
-  await page.getByRole("button", { name: "Delete transcript" }).click({ timeout: 5000 });
+  await page.getByText("Hello from call-a").waitFor();
+  check("a transcript opens from its recording, under the recording's name", await page.getByRole("heading", { name: "MP4 call", level: 1 }).isVisible());
+  await page.reload();
+  await page.getByText("Hello from call-a").waitFor();
+  check("a reload stays on it", !(await page.locator("#page-list").isVisible()));
+  await page.getByRole("link", { name: "All recordings" }).click();
+  await card("MP4 call").waitFor();
+  await page.goBack();
+  await page.getByText("Hello from call-a").waitFor();
+  check("the browser's Back button works", true);
+  await page.getByRole("button", { name: "Delete transcript" }).click();
   await page.getByRole("heading", { name: "Delete this transcript?" }).waitFor();
   await dialog().getByRole("button", { name: "Delete transcript" }).click();
-  await page.getByText("No transcripts yet").waitFor();
-  check("the tab brings the list back, and a transcript is deleted after asking", true);
+  await card("MP4 call").getByRole("button", { name: "Transcribe", exact: true }).waitFor();
+  check("deleting the transcript asks, then goes back to the list", (await transcriptIds()) === "call-b,long-gone");
+  await press("Transcript of long-gone", "Open transcript");
+  await page.getByText("Hello from long-gone").waitFor();
+  check("a transcript whose recording is gone can still be read", (await page.getByRole("button", { name: "Transcribe again" }).count()) === 0);
 
   // ---- deleting asks first ----
   const ids = () => page.evaluate(async () => (await chrome.storage.local.get("recordings")).recordings.map((r) => r.id).sort().join(","));
-  await page.getByRole("link", { name: "My recordings" }).click();
+  await page.getByRole("link", { name: "My recordings", exact: true }).click();
   await press("WebM call", "Delete recording");
   await page.getByRole("heading", { name: "Delete this recording?" }).waitFor();
-  check("deleting asks first and names the recording", /WebM call/.test(await dialog().innerText()));
+  check("deleting asks first, names the recording and says its transcript goes too", /WebM call[\s\S]*and its transcript/.test(await dialog().innerText()));
   await page.keyboard.press("Enter");
   await page.locator("dialog").waitFor({ state: "detached" });
   check("a stray Return keeps the recording", (await ids()) === "call-a,call-b");
@@ -245,6 +256,7 @@ try {
   await dialog().getByRole("button", { name: "Delete recording" }).click();
   await card("WebM call").waitFor({ state: "detached" });
   check("saying yes deletes it, and only it", (await ids()) === "call-a");
+  check("and its transcript with it", (await transcriptIds()) === "long-gone");
   check("no errors in the page console", problems.length === 0, problems.slice(0, 3).join(" | "));
 } catch (e) {
   check("the test ran to the end", false, String(e).slice(0, 500));
